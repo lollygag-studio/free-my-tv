@@ -27,12 +27,19 @@ Trois fichiers restent sur la machine, ignorés par git :
 
 ## Installer sur la box
 
-Une version signée avec une autre clé (celle du projet, par exemple) doit être désinstallée d'abord :
+Android refuse de mettre à jour une appli avec un APK signé par une autre clé. Si la box a déjà un FreeMyTV qui ne
+vient pas de cette branche (l'APK officiel du projet, par exemple), il faut donc le désinstaller, ce qui efface ses
+réglages. Dans l'ordre :
 
-1. *Réglages › Exporter*, puis `python3 tools/settings.py <IP> pull` pour garder une copie.
-2. Repasser l'écran d'accueil en **Original**, et vérifier qu'il s'affiche, **avant** de désinstaller.
-3. Installer l'APK (`adb install -r FreeMyTV.apk`), puis rechoisir *Free My TV* comme écran d'accueil.
-4. Remettre les réglages : `tools/settings.py <IP> push`, puis *Importer*.
+1. **Garder les réglages** : sur la box, *Réglages de l'accueil › Exporter les réglages* ; puis, depuis le Pi,
+   `python3 tools/settings.py <IP> pull` en copie le fichier, car la désinstallation l'efface aussi.
+2. **Rendre l'écran d'accueil d'origine** : *Écran d'accueil › Original*, et vérifier qu'il s'affiche. Sinon la box
+   n'aurait plus d'écran d'accueil après l'étape 3.
+3. **Désinstaller l'ancienne version** : `adb uninstall io.freemytv`.
+4. **Installer la nôtre** : `adb install FreeMyTV.apk`, puis *Écran d'accueil › Free My TV* sur la box.
+5. **Remettre les réglages** : `python3 tools/settings.py <IP> push`, puis *Réglages de l'accueil › Importer les réglages*.
+
+Les mises à jour suivantes, signées avec `freemytv.keystore`, se font directement par `adb install -r FreeMyTV.apk`.
 
 Jeton Home Assistant : un utilisateur dédié, **non administrateur**, accès local seulement. Puis
 `python3 tools/send_key.py <IP> home_assistant_token`, qui le demande sans l'afficher et l'envoie dans l'espace privé de l'appli.

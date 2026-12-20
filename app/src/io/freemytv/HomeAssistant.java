@@ -36,7 +36,8 @@ final class HomeAssistant {
 
     /** What a tile can be, and what OK does with it (see service()). */
     static final List<String> DOMAINS = Collections.unmodifiableList(Arrays.asList(
-            "light", "switch", "fan", "input_boolean", "cover", "scene", "script", "automation", "button", "input_button"));
+            "light", "switch", "fan", "input_boolean", "cover", "scene", "script", "automation", "button", "input_button",
+            "media_player"));
     /** At most this many tiles: the drawer's row stays readable next to the inputs and shortcuts. */
     static final int MAX = 8;
     /** While the drawer is open, the states are read again this often. */
@@ -75,6 +76,8 @@ final class HomeAssistant {
                     return state.equals("on");
                 case "cover":
                     return state.equals("open") || state.equals("opening");
+                case "media_player":
+                    return state.equals("playing");
                 default:
                     return true;
             }
@@ -168,6 +171,7 @@ final class HomeAssistant {
             case "scene": return "sparkles";
             case "script": return "play";
             case "automation": return "bolt";
+            case "media_player": return "play";
             default: return "smart_button";
         }
     }
@@ -280,11 +284,12 @@ final class HomeAssistant {
 
     private static boolean toggles(String domain) {
         return domain.equals("light") || domain.equals("switch") || domain.equals("fan")
-                || domain.equals("input_boolean") || domain.equals("cover");
+                || domain.equals("input_boolean") || domain.equals("cover") || domain.equals("media_player");
     }
 
     private static String flipped(Control ctl) {
         if (ctl.domain.equals("cover")) return ctl.on() ? "closed" : "open";
+        if (ctl.domain.equals("media_player")) return ctl.on() ? "paused" : "playing";
         return ctl.on() ? "off" : "on";
     }
 
@@ -296,6 +301,7 @@ final class HomeAssistant {
             case "scene": return "scene/turn_on";
             case "script": return "script/turn_on";
             case "automation": return "automation/trigger";
+            case "media_player": return "media_player/media_play_pause";   // OK plays or pauses; never turns it off
             default: return domain + "/press";   // button, input_button
         }
     }
@@ -327,6 +333,15 @@ final class HomeAssistant {
         tokenThere = !t.isEmpty();
         if (t.isEmpty()) throw new IOException("no token: send it with tools/send_key.py <IP> home_assistant_token");
         return t;
+    }
+
+    /** An entity's state as /api/states gives it, for HomeMedia. Off the UI thread; IOException when it can't be read. */
+    static JSONObject state(Context c, String entity) throws IOException {
+        try {
+            return new JSONObject(request(token(c), "GET", "/api/states/" + entity, null));
+        } catch (org.json.JSONException e) {
+            throw new IOException("unexpected answer for " + entity);
+        }
     }
 
     // MARK: - Names, kept so the tiles have them before the server answers

@@ -81,7 +81,20 @@ public class NowPlaying extends NotificationListenerService {
             @Override public void onMetadataChanged(MediaMetadata metadata) { update(); }
             @Override public void onSessionDestroyed() { update(); }
         };
-        private boolean on;
+        private boolean on, polling;
+        private String mediaText, mediaTitle;   // what HomeMedia last read: shown while nothing on the TV plays
+        private final Runnable poll = new Runnable() {
+            @Override public void run() {
+                if (!polling) return;
+                HomeMedia.read(context, (text, title) -> handler.post(() -> {
+                    if (!polling) return;
+                    mediaText = text;
+                    mediaTitle = title;
+                    update();
+                    handler.postDelayed(poll, HomeMedia.POLL_MS);
+                }));
+            }
+        };
         volatile String text;
         /** The title alone (the app's package when it gives none): the line's other parts can change every second. */
         volatile String title;
@@ -92,7 +105,12 @@ public class NowPlaying extends NotificationListenerService {
         }
 
         void start() {
-            if (on || !Prefs.nowPlaying()) return;   // off in Home Settings: nothing watched at all
+            if (!Prefs.nowPlaying()) return;   // off in Home Settings: nothing watched at all
+            if (!polling && HomeMedia.offered()) {
+                polling = true;
+                handler.post(poll);
+            }
+            if (on) return;
             MediaSessionManager m = context.getSystemService(MediaSessionManager.class);
             try {
                 m.addOnActiveSessionsChangedListener(this, component(context), handler);
@@ -109,7 +127,13 @@ public class NowPlaying extends NotificationListenerService {
         }
 
         void stop() {
-            if (!on) return;
+            polling = false;
+            handler.removeCallbacks(poll);
+            mediaText = mediaTitle = null;
+            if (!on) {
+                update();
+                return;
+            }
             on = false;
             context.getSystemService(MediaSessionManager.class).removeOnActiveSessionsChangedListener(this);
             onActiveSessionsChanged(null);
@@ -141,6 +165,10 @@ public class NowPlaying extends NotificationListenerService {
                     nowTitle = now == null ? null : TextUtils.isEmpty(t) ? mc.getPackageName() : t.toString().trim();
                     break;
                 }
+            }
+            if (now == null && mediaText != null) {   // the soundbar's music, when the TV itself plays nothing
+                now = mediaText;
+                nowTitle = mediaTitle;
             }
             if (Objects.equals(now, text)) return;
             title = nowTitle;

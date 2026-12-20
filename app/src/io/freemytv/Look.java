@@ -50,6 +50,15 @@ final class Look {
         c.drawRoundRect(r, radius, radius, fill);
     }
 
+    /** For pixel art: scaled without smoothing (Android filters bitmaps by default from Android 9 on). */
+    static Paint sharp() {
+        Paint p = new Paint();
+        p.setFilterBitmap(false);
+        p.setAntiAlias(false);
+        p.setDither(false);
+        return p;
+    }
+
     static Paint ringPaint() {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setStyle(Paint.Style.STROKE);
@@ -204,6 +213,12 @@ final class Look {
     private static final String[] SLIDERS = {
         ".ooo........", "############", ".ooo........", "............", ".......ooo..", "############",
         ".......ooo..", "............", "...ooo......", "############", "...ooo......"};
+    private static final String[] PLUG = {
+        "............", "############", "#..........#", "#.########.#", "#..........#",
+        ".##########.", "..########..", "....####....", "....####....", "....####...."};
+    private static final String[] BAG = {
+        "....####....", "...#....#...", "...#....#...", "############", "#..........#",
+        "#..o....o..#", "#..........#", "#..........#", "#..........#", "############"};
     private static final String[] STACK = {
         "..########..", "............", ".##########.", "............", "############",
         "#..........#", "#..........#", "#..........#", "#..........#", "############"};
@@ -224,7 +239,9 @@ final class Look {
         switch (symbol == null ? "" : symbol) {
             case "lightbulb": return BULB;
             case "play": return PLAY;
-            case "tv": case "live_tv": case "hdmi": return SCREEN;
+            case "tv": case "live_tv": return SCREEN;
+            case "hdmi": return PLUG;
+            case "store": case "shopping_bag": return BAG;
             case "apps": return APPS;
             case "settings": return GEAR;
             case "tv_settings": return SLIDERS;

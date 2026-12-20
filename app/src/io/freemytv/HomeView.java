@@ -377,7 +377,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final Paint veil = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint retroFill = new Paint(Paint.ANTI_ALIAS_FLAG), retroRing = Look.ringPaint();   // Look
-    private final Paint retroEdge = Look.ringPaint(), croutonPaint = new Paint();   // sprites stay sharp: no filtering
+    private final Paint retroEdge = Look.ringPaint(), croutonPaint = Look.sharp();
     private TextPaint croutonText, croutonHead;
     private Paint logoTitle;
     private final Paint tileFill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -5357,16 +5357,18 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         Crouton.Shown s = Crouton.now();
         if (s == null || s.frames.length == 0) return;
         Bitmap frame = s.frames[croutonFrame % s.frames.length];
-        float size = frame.getWidth() * 7 * k, right = (CONTENT_R - 10) * k, bottom = (L_PLATTER_TOP + 6) * k;
+        // A whole number of screen pixels per sprite pixel, on whole pixels: each square stays square and sharp.
+        float px = Math.max(1, Math.round(6 * k)), size = frame.getWidth() * px;
+        float right = Math.round((CONTENT_R - 10) * k), bottom = Math.round((L_PLATTER_TOP + 10) * k);
         cell.set(right - size, bottom - size, right, bottom);
         c.drawBitmap(frame, null, cell, croutonPaint);
         if (croutonLines.length == 0) return;
         float pad = 24 * k, line = 38 * k, w = 470 * k + 2 * pad, h = pad * 2 + 44 * k + line * croutonLines.length;
-        float bx = cell.left + size * 0.12f - w, by = cell.top + 60 * k;   // the sprite has an empty margin
+        float bx = cell.left - 28 * k - w, by = cell.bottom - h - 70 * k;   // beside the pot, clear of the moon above
         tmp.set(bx, by, bx + w, by + h);
         Look.card(c, tmp, k, 1, retroFill, retroEdge);
         // The tail: three steps of squares toward the plant.
-        float sq = 8 * k, ty = by + 46 * k;
+        float sq = 8 * k, ty = by + h / 2 - sq;
         for (int j = 0; j < 3; j++) {
             retroFill.setColor(Look.EDGE);
             c.drawRect(tmp.right + j * sq, ty + j * sq, tmp.right + (j + 1) * sq, ty + (j + 1) * sq, retroFill);
@@ -5490,6 +5492,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 if (lift > 0.001f) c.rotate(wiggle * lift, r.centerX(), r.centerY());
             }
             float f = Ui.clamp(topFocus[3 + i].value), s = 1 + 0.1f * f + LIFT_GROW * lift, rad = r.width() / 2 * s;
+            if (Look.RETRO) {
+                drawRetroButton(c, it, r, f);
+                if (transform) c.restore();
+                continue;
+            }
             cell.set(r.centerX() - rad, r.centerY() - rad, r.centerX() + rad, r.centerY() + rad);
             tmp.set(cell);
             tmp.offset(0, (6 + 8 * f) * k);
@@ -5521,6 +5528,30 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         float tw = lQuote.measureText(sleepText), size = lQuote.getTextSize();
         c.drawText(sleepText, right - tw, cy + Ui.halfCap(lQuote), lQuote);
         Symbols.draw(getContext(), c, "bedtime", right - tw - size * 0.9f, cy, size, lQuote.getColor());
+    }
+
+    /** Lollygag 98's corner button: the drawer's card in small, its pixel icon, the name under it when focused. */
+    private void drawRetroButton(Canvas c, HomeApps.Item it, RectF r, float f) {
+        float lift = 3 * k * f, rad = Look.RADIUS * k;
+        tmp.set(r);
+        tmp.offset(4 * k, 4 * k);
+        Look.shadow(c, tmp, rad, retroFill);
+        cell.set(r);
+        cell.offset(-lift, -lift);
+        retroFill.setColor(blend(Look.CARD, Look.CORAL, f));
+        c.drawRoundRect(cell, rad, rad, retroFill);
+        retroEdge.setColor(blend(Look.EDGE, Look.CORAL, f));
+        retroEdge.setStrokeWidth(2 * k);
+        c.drawRoundRect(cell, rad, rad, retroEdge);
+        int ink = blend(Look.INK, Look.GROUND, f);
+        String[] icon = Look.icon(null, it.symbol);
+        if (icon != null) Look.icon(c, icon, cell.centerX(), cell.centerY(), 30 * k, ink, blend(Look.CORAL, Look.INK, f), retroFill);
+        else Symbols.draw(getContext(), c, it.symbol, cell.centerX(), cell.centerY(), 27 * k, ink);
+        if (f > 0.01f) {
+            float half = lTip.measureText(it.label) / 2;
+            lTip.setAlpha(Math.round(255 * f));
+            c.drawText(it.label, Math.min(r.centerX(), CONTENT_R * k - half), r.bottom + 44 * k, lTip);
+        }
     }
 
     /** Wi-Fi/Ethernet, Bluetooth (when something is connected) and a USB drive, at the top left. */

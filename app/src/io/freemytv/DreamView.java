@@ -185,6 +185,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
     void start() {
         if (running) return;
         running = true;
+        if (Crouton.offered()) handler.post(croutonTick);
         if (worker.isShutdown()) worker = Executors.newSingleThreadExecutor();
         startedAt = clock();
         lastFrame = 0;
@@ -211,6 +212,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         decoding = false;
         Choreographer.getInstance().removeFrameCallback(this);
         handler.removeCallbacks(tick);
+        handler.removeCallbacks(croutonTick);
         playing.stop();
         data.removeListener(this);
         recs.removeListener(this);
@@ -273,6 +275,9 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         metaPaint = Ui.text(Ui.medium, 29 * k, 0xC7FFFFFF);
         hintPaint = Ui.text(Ui.regular, 24 * k, 0x99FFFFFF);
         metaPaint.setLetterSpacing(0.014f);
+        if (Look.RETRO) {
+            for (Paint p : new Paint[] {datePaint, weatherPaint, weatherDim, quotePaint, stalePaint}) p.setColor(Look.ink(p.getColor()));
+        }
         Symbols.warmWeather(getContext(), 30 * k);   // the corner's
         Symbols.warmWeather(getContext(), 32 * k);   // under the clock
         for (Paint p : new Paint[] {cornerDate, cornerQuote, cornerStale, cornerClock, labelPaint, titlePaint, metaPaint, barPaint}) {
@@ -475,6 +480,11 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
             chromeDirty = true;
         }
         if (running) advance(up);
+        Crouton.Shown sprite = Crouton.now();
+        if (sprite != null && sprite.frames.length > 1 && (int) (now / Crouton.FRAME_MS % 2) != croutonFrame) {
+            croutonFrame = (int) (now / Crouton.FRAME_MS % 2);
+            dirty = true;
+        }
         if (!glassFor.equals(clock)) buildGlass(clock);
 
         float first = current == null ? 0 : fadeIn(up - firstAt, FIRST_MS);
@@ -502,6 +512,30 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         }
         drawGlass(canvas, first, e);
         drawCaptions(canvas, up);
+    }
+
+    // MARK: - Crouton (Lollygag 98)
+
+    private final Paint retroFill = new Paint(Paint.ANTI_ALIAS_FLAG), croutonPaint = Look.sharp();
+    private int croutonFrame;
+    private final RectF croutonRect = new RectF();
+    private final Runnable croutonTick = new Runnable() {
+        @Override public void run() {
+            handler.removeCallbacks(this);
+            if (!running) return;
+            Crouton.read(getContext(), () -> dirty = true);
+            handler.postDelayed(this, Crouton.POLL_MS);
+        }
+    };
+
+    /** The plant's sprite, 4 screen pixels a square, centred on cx from `top`. */
+    private void drawCrouton(Canvas c, float cx, float top) {
+        Crouton.Shown s = Crouton.now();
+        if (s == null || s.frames.length == 0) return;
+        Bitmap frame = s.frames[croutonFrame % s.frames.length];
+        float px = Math.max(1, Math.round(4 * k)), size = frame.getWidth() * px, left = Math.round(cx - size / 2);
+        croutonRect.set(left, Math.round(top), left + size, Math.round(top) + size);
+        c.drawBitmap(frame, null, croutonRect, croutonPaint);
     }
 
     /** What's playing changed, or its cover came. */
@@ -900,8 +934,16 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         float cx = w / 2f;
         float clockCap = Ui.cap(clockPaint);
         float clockBase = h * 0.5f + clockCap / 2 - 10 * k;
-        c.drawText(date, cx, clockBase - clockCap - 34 * k, datePaint);
-        c.drawText(clock, cx, clockBase, clockPaint);
+        if (Look.RETRO) {   // the home screen's square digits, bigger, and Crouton asleep (or not) under the weather
+            float cell = 40 * k;
+            clockBase = h * 0.5f + 60 * k;
+            c.drawText(date, cx, clockBase - 5 * cell - 40 * k, datePaint);
+            Look.digits(c, clock, cx - Look.digitsWidth(clock, cell) / 2, clockBase, cell, Look.INK, retroFill);
+            drawCrouton(c, cx, clockBase + 120 * k);
+        } else {
+            c.drawText(date, cx, clockBase - clockCap - 34 * k, datePaint);
+            c.drawText(clock, cx, clockBase, clockPaint);
+        }
 
         // Weather: symbol, temperature, high and low, centered under the clock.
         HomeData.Weather wx = data.weather;
@@ -918,7 +960,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
             float sw = Symbols.width(getContext(), symbol, 32 * k);
             float width = sw + 12 * k + weatherPaint.measureText(now) + 18 * k + weatherDim.measureText(range);
             float x = cx - width / 2;
-            Symbols.draw(getContext(), c, symbol, x + sw / 2, base - Ui.halfCap(weatherPaint), 32 * k, 0xC7FFFFFF);
+            Symbols.draw(getContext(), c, symbol, x + sw / 2, base - Ui.halfCap(weatherPaint), 32 * k, Look.RETRO ? Look.MUTED : 0xC7FFFFFF);
             x += sw + 12 * k;
             c.drawText(now, x, base, weatherPaint);
             x += weatherPaint.measureText(now) + 18 * k;

@@ -13,6 +13,7 @@ La branche `maison` part d'une version publiée (v2.0.0) et reste la plus petite
 | `HomeAssistant.java` | Un `media_player` dans les boutons : OK = lecture/pause |
 | `Look.java`, `app/assets/fonts/` | Le look Lollygag 98 (`look=lollygag98`), repris du thème Home Assistant de la maison : fond prune tramé, cartes à ombre dure, sélection corail, polices Pixelify Sans et Chakra Petch (licence OFL, fichiers à côté). Sans `look=`, rien ne change |
 | `Look.java`, `HomeView.java` | En Lollygag 98 : logo « Lollygag TV », horloge en gros chiffres pixel, Home Assistant sur sa propre rangée du tiroir, icônes pixel choisies d'après l'icône HA (`mdi:…`) |
+| `CroutonMood.java` | Crouton en tamagotchi sur l'accueil : il danse quand la musique joue, réagit au titre, dit bonjour au retour d'une appli, dort la nuit, parle de la météo. La vraie plante ne se manifeste que si elle a soif ; l'économiseur montre son état réel |
 | `Crouton.java`, `app/assets/crouton/` | Crouton assis sur l'étagère avec sa réplique (`crouton=sensor.plante_etat,sensor.plante_replique`). Les images viennent du tableau de bord HA : `python3 -I maison/crouton_images.py <dossier des GIF>` après un changement de sprites |
 
 ## Compiler

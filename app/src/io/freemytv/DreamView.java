@@ -480,8 +480,8 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
             chromeDirty = true;
         }
         if (running) advance(up);
-        Crouton.Shown sprite = Crouton.now();
-        if (sprite != null && sprite.frames.length > 1 && (int) (now / Crouton.FRAME_MS % 2) != croutonFrame) {
+        Bitmap[] sprite = Crouton.offered() ? Crouton.frames(Crouton.realSprite()) : null;
+        if (sprite != null && sprite.length > 1 && (int) (now / Crouton.FRAME_MS % 2) != croutonFrame) {
             croutonFrame = (int) (now / Crouton.FRAME_MS % 2);
             dirty = true;
         }
@@ -530,9 +530,9 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
 
     /** The plant's sprite, 4 screen pixels a square, centred on cx from `top`. */
     private void drawCrouton(Canvas c, float cx, float top) {
-        Crouton.Shown s = Crouton.now();
-        if (s == null || s.frames.length == 0) return;
-        Bitmap frame = s.frames[croutonFrame % s.frames.length];
+        Bitmap[] frames = Crouton.frames(Crouton.realSprite());   // here, the real plant's state: calm, as at night
+        if (frames == null || frames.length == 0) return;
+        Bitmap frame = frames[croutonFrame % frames.length];
         float px = Math.max(1, Math.round(4 * k)), size = frame.getWidth() * px, left = Math.round(cx - size / 2);
         croutonRect.set(left, Math.round(top), left + size, Math.round(top) + size);
         c.drawBitmap(frame, null, croutonRect, croutonPaint);

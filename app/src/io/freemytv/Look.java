@@ -223,37 +223,93 @@ final class Look {
         "..########..", "............", ".##########.", "............", "############",
         "#..........#", "#..........#", "#..........#", "#..........#", "############"};
 
+    static final int LAVENDER = 0xFF9D8FE0;
+
+    /** A pixel icon and its colours: '#' squares in `main`, 'o' in `accent` (0: as the tile says, a lamp's light). */
+    static final class Icon {
+        final String[] rows;
+        final int main, accent;
+
+        Icon(String[] rows, int main, int accent) {
+            this.rows = rows;
+            this.main = main;
+            this.accent = accent;
+        }
+    }
+
+    private static final Icon I_FILM = new Icon(FILM, CORAL, CORAL), I_BARS = new Icon(BARS, TEAL, AMBER),
+            I_NOTE = new Icon(NOTE, LAVENDER, LAVENDER), I_MOON = new Icon(MOON, AMBER, INK), I_MUTE = new Icon(MUTE, INK, CORAL),
+            I_SPEAKER = new Icon(SPEAKER, LAVENDER, LAVENDER), I_BULB = new Icon(BULB, INK, 0), I_PLAY = new Icon(PLAY, TEAL, TEAL),
+            I_SCREEN = new Icon(SCREEN, TEAL, TEAL), I_PLUG = new Icon(PLUG, AMBER, AMBER), I_APPS = new Icon(APPS, TEAL, TEAL),
+            I_GEAR = new Icon(GEAR, MUTED, MUTED), I_SLIDERS = new Icon(SLIDERS, INK, CORAL), I_STACK = new Icon(STACK, LAVENDER, LAVENDER),
+            I_BAG = new Icon(BAG, AMBER, CORAL);
+
     /**
-     * The pixel icon for a drawer tile: by the Home Assistant icon (mdi:…) when it has one, else by the symbol upstream
-     * gives it. null: none drawn here, upstream's symbol stays.
+     * The pixel icon for a tile: by the Home Assistant icon (mdi:…) when it has one, else by the symbol upstream gives
+     * it. null: none drawn here, upstream's symbol stays.
      */
-    static String[] icon(String mdi, String symbol) {
+    static Icon icon(String mdi, String symbol) {
         String m = mdi == null ? "" : mdi;
-        if (m.contains("movie") || m.contains("film") || m.contains("theater")) return FILM;
-        if (m.contains("music-box") || m.contains("equalizer") || m.contains("waveform")) return BARS;
-        if (m.contains("music")) return NOTE;
-        if (m.contains("night") || m.contains("sleep") || m.contains("moon")) return MOON;
-        if (m.contains("volume-off") || m.contains("mute")) return MUTE;
-        if (m.contains("speaker")) return SPEAKER;
-        if (m.contains("lightbulb") || m.contains("lamp")) return BULB;
+        if (m.contains("movie") || m.contains("film") || m.contains("theater")) return I_FILM;
+        if (m.contains("music-box") || m.contains("equalizer") || m.contains("waveform")) return I_BARS;
+        if (m.contains("music")) return I_NOTE;
+        if (m.contains("night") || m.contains("sleep") || m.contains("moon")) return I_MOON;
+        if (m.contains("volume-off") || m.contains("mute")) return I_MUTE;
+        if (m.contains("speaker")) return I_SPEAKER;
+        if (m.contains("lightbulb") || m.contains("lamp")) return I_BULB;
         switch (symbol == null ? "" : symbol) {
-            case "lightbulb": return BULB;
-            case "play": return PLAY;
-            case "tv": case "live_tv": return SCREEN;
-            case "hdmi": return PLUG;
-            case "store": case "shopping_bag": return BAG;
-            case "apps": return APPS;
-            case "settings": return GEAR;
-            case "tv_settings": return SLIDERS;
-            case "recents": return STACK;
+            case "lightbulb": return I_BULB;
+            case "play": return I_PLAY;
+            case "tv": case "live_tv": return I_SCREEN;
+            case "hdmi": return I_PLUG;
+            case "store": case "shopping_bag": return I_BAG;
+            case "apps": return I_APPS;
+            case "settings": return I_GEAR;
+            case "tv_settings": return I_SLIDERS;
+            case "recents": return I_STACK;
             default: return null;
         }
     }
 
-    /** An icon centred on (cx, cy), `size` wide; `lit` is the colour of its 'o' squares (a lamp's light, an accent). */
-    static void icon(Canvas c, String[] rows, float cx, float cy, float size, int ink, int lit, Paint p) {
+    /**
+     * An icon centred on (cx, cy), `size` wide, in its colours; `focus` (0 to 1) darkens it onto the coral of a focused
+     * tile, `light` fills a lamp's bulb (0: off, an outline).
+     */
+    static void icon(Canvas c, Icon icon, float cx, float cy, float size, float focus, int light, Paint p) {
         float cell = size / 12;
-        grid(c, rows, cx - size / 2, cy - cell * rows.length / 2, cell, 0, p, ink, lit, lit);
+        int main = mix(icon.main, GROUND, focus), accent = icon.accent == 0 ? light : mix(icon.accent, GROUND, focus);
+        grid(c, icon.rows, cx - size / 2, cy - cell * icon.rows.length / 2, cell, 0, p, main, accent, accent);
+    }
+
+    static int mix(int a, int b, float t) {
+        if (t <= 0) return a;
+        if (t >= 1) return b;
+        int r = (int) (Color.red(a) + (Color.red(b) - Color.red(a)) * t), g = (int) (Color.green(a) + (Color.green(b) - Color.green(a)) * t);
+        int bl = (int) (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t), al = (int) (Color.alpha(a) + (Color.alpha(b) - Color.alpha(a)) * t);
+        return Color.argb(al, r, g, bl);
+    }
+
+    // MARK: - The equalizer before what's playing
+
+    /** Its width for blocks of `cell`: 4 columns with a gap of one block. */
+    static float equalizerWidth(float cell) {
+        return 7 * cell;
+    }
+
+    /**
+     * Four columns of up to four blocks standing on `base`, teal then amber then coral at the top, like a hi-fi's level
+     * meter. Moving, each column takes a new height every `step` ms (no smooth motion: the screen is only redrawn then).
+     */
+    static void equalizer(Canvas c, float x, float base, float cell, long now, boolean moving, Paint p) {
+        long step = now / 250;
+        for (int col = 0; col < 4; col++) {
+            int level = moving ? 1 + (int) (((step + col * 7) * 2654435761L >>> 13) % 4) : 2 + col % 2;
+            for (int b = 0; b < level; b++) {
+                p.setColor(b == 3 ? CORAL : b == 2 ? AMBER : TEAL);
+                float bx = x + col * 2 * cell * 0.9f, by = base - (b + 1) * cell;
+                c.drawRect(bx, by, bx + cell * 1.2f, by + cell * 0.8f, p);
+            }
+        }
     }
 
     /** A card: its hard shadow down and to the right, the face, a 2 px edge. `unit` is one pixel at 1080p. */

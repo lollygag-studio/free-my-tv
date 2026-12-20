@@ -150,7 +150,9 @@ def check_home_assistant(token):
     except Exception as e:
         return f'Could not reach {server} from this computer ({e}). Send it anyway with --no-check.'
     shown = 0
-    for entity in [e.strip().lower() for e in prop('home_assistant_entities').split(',') if e.strip()]:
+    for entry in [e for e in prop('home_assistant_entities').split(',') if e.strip()]:
+        entity, _, given = (part.strip() for part in entry.partition('='))
+        entity = entity.lower()
         domain = entity.split('.', 1)[0]
         if domain not in HA_DOMAINS:
             print(f'  {entity}: left out (only {", ".join(HA_DOMAINS)})')
@@ -169,7 +171,7 @@ def check_home_assistant(token):
             print(f'  {entity}: left out ({"a " + dc if dc else "a cover without a class"}; only {", ".join(HA_SAFE_COVERS)})')
             continue
         shown += 1
-        print(f'  {entity}: "{attributes.get("friendly_name") or entity}", {state.get("state")}')
+        print(f'  {entity}: "{given or attributes.get("friendly_name") or entity}", {state.get("state")}')
     return None
 
 

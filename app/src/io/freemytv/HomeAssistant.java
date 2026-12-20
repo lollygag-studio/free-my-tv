@@ -54,14 +54,17 @@ final class HomeAssistant {
     /** One entity from home_assistant_entities. Its name and state change as the server answers. */
     static final class Control {
         final String entity, domain;
+        final boolean named;   // its name comes from home_assistant_entities ("entity=Name"), not from the server
         volatile String name;
         volatile String state = "";   // as Home Assistant says it ("on", "off", "open", "unavailable"…); "" = not read
         volatile String deviceClass;   // a cover's, once read ("" when it has none); null = not read yet
 
-        Control(String entity) {
+        /** `given` is the name set in home_assistant_entities, "" for the server's. */
+        Control(String entity, String given) {
             this.entity = entity;
             this.domain = entity.substring(0, entity.indexOf('.'));
-            this.name = fallbackName(entity);
+            this.named = !given.isEmpty();
+            this.name = named ? given : fallbackName(entity);
         }
 
         /** Lit tile: a light, switch or fan that is on, a cover that is open. Scenes, scripts and buttons stay lit. */
@@ -207,7 +210,7 @@ final class HomeAssistant {
             ctl.state = o.optString("state", "");
             JSONObject attributes = o.optJSONObject("attributes");
             String name = attributes == null ? "" : attributes.optString("friendly_name", "").trim();
-            if (!name.isEmpty()) ctl.name = name;
+            if (!name.isEmpty() && !ctl.named) ctl.name = name;
             if (ctl.domain.equals("cover")) {
                 String dc = attributes == null ? "" : attributes.optString("device_class", "").trim().toLowerCase(Locale.ROOT);
                 if (!SAFE_COVERS.contains(dc) && !dc.equals(ctl.deviceClass)) {
@@ -338,7 +341,7 @@ final class HomeAssistant {
         SharedPreferences p = prefs(c);
         for (Control ctl : CONTROLS) {
             String name = p.getString("name:" + ctl.entity, "");
-            if (!name.isEmpty()) ctl.name = name;
+            if (!name.isEmpty() && !ctl.named) ctl.name = name;
             if (ctl.deviceClass == null) ctl.deviceClass = p.getString("class:" + ctl.entity, null);
         }
     }
@@ -360,12 +363,16 @@ final class HomeAssistant {
 
     // MARK: - The settings and the server
 
-    /** home_assistant_entities: comma separated, in order; anything outside DOMAINS (locks, alarms…) is left out. */
+    /**
+     * home_assistant_entities: comma separated, in order, each with an optional "=Name"; anything outside DOMAINS (locks,
+     * alarms…) is left out.
+     */
     static List<Control> parse(String setting) {
         List<Control> out = new ArrayList<>();
         List<String> seen = new ArrayList<>();
         for (String raw : setting.split(",")) {
-            String entity = raw.trim().toLowerCase(Locale.ROOT);
+            String[] entry = raw.split("=", 2);
+            String entity = entry[0].trim().toLowerCase(Locale.ROOT);
             int dot = entity.indexOf('.');
             if (dot <= 0 || dot == entity.length() - 1 || seen.contains(entity)) continue;
             if (!entity.matches("[a-z0-9_]+\\.[a-z0-9_]+")) continue;
@@ -378,7 +385,7 @@ final class HomeAssistant {
                 break;
             }
             seen.add(entity);
-            out.add(new Control(entity));
+            out.add(new Control(entity, entry.length > 1 ? entry[1].trim() : ""));
         }
         return Collections.unmodifiableList(out);
     }

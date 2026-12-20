@@ -27,19 +27,38 @@ final class CroutonMood {
         boolean rain;
         String realState = "";    // the plant's state sensor (the first of crouton=), "" when unknown
         String haLine = "";       // what Home Assistant's "Crouton dit" says
+        String light;             // a lamp that just changed (its tile's name), null when none did
+        boolean lightOn;          // whether it came on (or went off)
+        long sinceLight = -1;     // ms since it changed
     }
 
-    /** The answer: which sprite, whether it dances, the bubble's tag and line. */
+    /** A little movement Crouton makes now and then (HomeView draws it). */
+    static final int NONE = 0, LOOK = 1, HOP = 2, YAWN = 3, HEART = 4;
+
+    /** The answer: which sprite, whether it dances, the bubble's tag and line, and a gesture to make right away. */
     static final class Mood {
         final String sprite, tag, line;
         final boolean dance;
+        final int gesture;
 
         Mood(String sprite, boolean dance, String tag, String line) {
+            this(sprite, dance, tag, line, NONE);
+        }
+
+        Mood(String sprite, boolean dance, String tag, String line, int gesture) {
             this.sprite = sprite;
             this.dance = dance;
             this.tag = tag;
             this.line = line;
+            this.gesture = gesture;
         }
+    }
+
+    /** A gesture for when nothing happens: looking around, a hop, a yawn late in the evening. */
+    static int idleGesture(int hour, Random random) {
+        int roll = random.nextInt(10);
+        if (hour >= 21 && roll < 3) return YAWN;
+        return roll < 6 ? LOOK : roll < 9 ? HOP : HEART;
     }
 
     private static final String[] IDLE = {
@@ -100,6 +119,15 @@ final class CroutonMood {
     private static final String[] COLD = {
         "Brr, il fait froid dehors. Heureusement qu'on est au chaud.",
     };
+    private static final String[] LIGHT_ON = {
+        "Ah, %s ! Merci pour la lumière.",
+        "%s allumée, je revis !",
+        "De la lumière côté %s, j'en profite.",
+    };
+    private static final String[] LIGHT_OFF = {
+        "Oh, %s s'éteint. Je garde les yeux ouverts.",
+        "Plus de lumière côté %s…",
+    };
     private static final String[] THIRST = {
         "Psst… pour de vrai, j'ai soif.",
         "Petit rappel : un verre d'eau, ça me ferait plaisir.",
@@ -116,9 +144,13 @@ final class CroutonMood {
             }
             return new Mood("heureux", true, "Crouton · en rythme", one(MUSIC, previous, random));
         }
+        if (s.light != null && s.sinceLight >= 0 && s.sinceLight < 60_000) {
+            return s.lightOn ? new Mood("heureux", false, "Crouton", String.format(one(LIGHT_ON, previous, random), s.light), HEART)
+                    : new Mood("heureux", false, "Crouton", String.format(one(LIGHT_OFF, previous, random), s.light), LOOK);
+        }
         if (s.sinceStop >= 0 && s.sinceStop < 90_000) return new Mood("heureux", false, "Crouton", one(STOPPED, previous, random));
         if (s.sinceBack >= 0 && s.sinceBack < 60_000 && s.away > 10 * 60_000) {
-            return new Mood("heureux", false, "Crouton", one(BACK, previous, random));
+            return new Mood("heureux", false, "Crouton", one(BACK, previous, random), HOP);
         }
         boolean night = s.hour < 7;
         if (night) return new Mood("dort", false, "Crouton · dodo", one(NIGHT, previous, random));

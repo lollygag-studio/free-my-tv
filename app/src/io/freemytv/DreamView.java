@@ -277,6 +277,18 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         metaPaint.setLetterSpacing(0.014f);
         if (Look.RETRO) {
             for (Paint p : new Paint[] {datePaint, weatherPaint, weatherDim, quotePaint, stalePaint}) p.setColor(Look.ink(p.getColor()));
+            talkPaint = new TextPaint(Ui.text(Ui.regular, 26 * k, Look.INK));
+            card = new PlayingCard(k);
+            if (playing.text != null) card.fit(playing.text, playing.title);
+            talkFor = "";
+            croutonRead();
+            java.util.Random r = new java.util.Random(98);   // the same sky every night
+            starX = new float[18];
+            starY = new float[18];
+            for (int i = 0; i < starX.length; i++) {
+                starX[i] = (60 + r.nextInt(1800)) * k;
+                starY[i] = (40 + r.nextInt(280)) * k;
+            }
         }
         Symbols.warmWeather(getContext(), 30 * k);   // the corner's
         Symbols.warmWeather(getContext(), 32 * k);   // under the clock
@@ -518,24 +530,95 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
 
     private final Paint retroFill = new Paint(Paint.ANTI_ALIAS_FLAG), croutonPaint = Look.sharp();
     private int croutonFrame;
-    private final RectF croutonRect = new RectF();
+    private final RectF croutonRect = new RectF(), bubbleRect = new RectF();
+    private final Paint bubbleEdge = Look.ringPaint();
     private final Runnable croutonTick = new Runnable() {
         @Override public void run() {
             handler.removeCallbacks(this);
             if (!running) return;
-            Crouton.read(getContext(), () -> dirty = true);
+            Crouton.read(getContext(), () -> {
+                croutonRead();
+                dirty = true;
+            });
             handler.postDelayed(this, Crouton.POLL_MS);
         }
     };
 
-    /** The plant's sprite, 4 screen pixels a square, centred on cx from `top`. */
-    private void drawCrouton(Canvas c, float cx, float top) {
-        Bitmap[] frames = Crouton.frames(Crouton.realSprite());   // here, the real plant's state: calm, as at night
-        if (frames == null || frames.length == 0) return;
+    // Crouton strolls along the bottom of the screen (a TV left on all night never sees it in one place), stops every
+    // TALK_EVERY to say Home Assistant's "Crouton dit" line in a bubble, and wears the real plant's state.
+    private static final long WALK_MS = 240_000, TALK_EVERY = 180_000, TALK_MS = 20_000;
+    private static final float CARD_GAP = 110;
+    private PlayingCard card;   // made with the screen's size
+    private float cardWidth;
+    private String[] talk = new String[0];
+    private String talkFor = "";
+    private TextPaint talkPaint;
+    private float[] starX = new float[0], starY = new float[0];
+
+    /** The bubble's lines, cut when Home Assistant's line changes, not while drawing. */
+    private void croutonRead() {
+        String line = Crouton.haLine();
+        if (talkPaint == null || line.equals(talkFor)) return;
+        talkFor = line;
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        String rest = line;
+        while (!rest.isEmpty() && lines.size() < 3) {
+            int n = talkPaint.breakText(rest, true, 420 * k, null);
+            if (n < rest.length() && rest.lastIndexOf(' ', n) > 0) n = rest.lastIndexOf(' ', n);
+            lines.add(rest.substring(0, n).trim());
+            rest = rest.substring(n).trim();
+        }
+        talk = lines.toArray(new String[0]);
+    }
+
+    private void drawWalker(Canvas c, long now, float alpha) {
+        Bitmap[] frames = Crouton.frames(Crouton.realSprite());
+        if (frames == null || frames.length == 0 || HomeData.coinCount() > 0) return;   // the prices' line is down there
         Bitmap frame = frames[croutonFrame % frames.length];
-        float px = Math.max(1, Math.round(4 * k)), size = frame.getWidth() * px, left = Math.round(cx - size / 2);
-        croutonRect.set(left, Math.round(top), left + size, Math.round(top) + size);
-        c.drawBitmap(frame, null, croutonRect, croutonPaint);
+        float px = Math.max(1, Math.round(4 * k)), size = frame.getWidth() * px;
+        // Walking time leaves out the pauses to talk, so it picks up where it stopped.
+        long inSlot = now % TALK_EVERY;
+        boolean talking = inSlot < TALK_MS && talk.length > 0;
+        long walked = now / TALK_EVERY * (TALK_EVERY - TALK_MS) + Math.max(0, inSlot - TALK_MS);
+        float phase = (walked % WALK_MS) / (float) WALK_MS, way = phase < 0.5f ? phase * 2 : 2 - phase * 2;
+        float left = MARGIN * k, range = w - 2 * MARGIN * k - size;
+        float x = Math.round((left + range * way) / px) * px;
+        float bob = !talking && now / 400 % 2 == 0 ? px : 0, bottom = h - 24 * k;
+        croutonRect.set(x, bottom - size - bob, x + size, bottom - bob);
+        croutonPaint.setAlpha(Math.round(255 * alpha));
+        if (phase >= 0.5f && !talking) {   // walking back: it faces the way it goes
+            c.save();
+            c.scale(-1, 1, croutonRect.centerX(), 0);
+            c.drawBitmap(frame, null, croutonRect, croutonPaint);
+            c.restore();
+        } else {
+            c.drawBitmap(frame, null, croutonRect, croutonPaint);
+        }
+        if (!talking) return;
+        float pad = 20 * k, line = 34 * k, bw = 420 * k + 2 * pad, bh = 2 * pad + line * talk.length;
+        float bx = Math.max(MARGIN * k, Math.min(w - MARGIN * k - bw, croutonRect.centerX() - bw / 2)), by = croutonRect.top - bh - 18 * k;
+        bubbleRect.set(bx, by, bx + bw, by + bh);
+        Look.card(c, bubbleRect, k, alpha, retroFill, bubbleEdge);
+        talkPaint.setAlpha(Math.round(255 * alpha));
+        for (int i = 0; i < talk.length; i++) c.drawText(talk[i], bx + pad, by + pad + line * (i + 1) - 8 * k, talkPaint);
+    }
+
+    /** A few pixel stars in the top of the screen, each blinking at its own pace, in steps like an old game's. */
+    private void drawStars(Canvas c, long now, float alpha) {
+        for (int i = 0; i < starX.length; i++) {
+            int level = (int) (4 * Math.abs(Math.sin(now / (1300.0 + 170 * i) + i)));
+            if (level == 0) continue;
+            int color = i % 3 == 0 ? Look.AMBER : i % 3 == 1 ? Look.LAVENDER : Look.INK;
+            retroFill.setColor(Ui.alpha(color, alpha * level / 4f));
+            float s = 4 * k, x = starX[i], y = starY[i];
+            c.drawRect(x, y, x + s, y + s, retroFill);
+            if (i % 4 == 0 && level >= 3) {   // the bigger ones twinkle into a little cross
+                c.drawRect(x - s, y, x, y + s, retroFill);
+                c.drawRect(x + s, y, x + 2 * s, y + s, retroFill);
+                c.drawRect(x, y - s, x + s, y, retroFill);
+                c.drawRect(x, y + s, x + s, y + 2 * s, retroFill);
+            }
+        }
     }
 
     /** What's playing changed, or its cover came. */
@@ -561,6 +644,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         playingCornerWidth = cornerQuote.measureText(playingCorner);
         fit.set(quotePaint);
         playingBottom = TextUtils.ellipsize(now, fit, w - 2 * MARGIN * k - 60 * k, TextUtils.TruncateAt.END).toString();
+        if (card != null) card.fit(now, playing.title);
         playingBottomWidth = quotePaint.measureText(playingBottom);
         cornerCap = Ui.cap(cornerQuote);
         bottomCap = Ui.cap(quotePaint);
@@ -924,7 +1008,15 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         content.setTranslationY(dy);
         content.setAlpha(alpha);
         content.draw(canvas);
-        if (playingBottom != null) {
+        if (Look.RETRO) {
+            long wall = System.currentTimeMillis();
+            drawStars(canvas, wall, alpha);
+            if (playingBottom != null && card != null) {
+                float base = h * 0.5f + 60 * k + CARD_GAP * k;
+                card.equalizer(canvas, w / 2f - cardWidth / 2 + dx, base + dy, true, wall);
+            }
+            drawWalker(canvas, wall, alpha);
+        } else if (playingBottom != null) {
             float bars = NowPlaying.barsWidth(bottomCap) + bottomCap * 0.6f;
             drawBars(canvas, w / 2f - (bars + playingBottomWidth) / 2 + dx, h - 92 * k + dy, bottomCap, quotePaint.getColor(), alpha);
         }
@@ -939,7 +1031,10 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
             clockBase = h * 0.5f + 60 * k;
             c.drawText(date, cx, clockBase - 5 * cell - 40 * k, datePaint);
             Look.digits(c, clock, cx - Look.digitsWidth(clock, cell) / 2, clockBase, cell, Look.INK, retroFill);
-            drawCrouton(c, cx, clockBase + 120 * k);
+            if (playingBottom != null && card != null) {   // the home screen's card, centred under the weather
+                cardWidth = card.width();
+                card.draw(c, cx - cardWidth / 2, clockBase + CARD_GAP * k, cardWidth, artShown);
+            }
         } else {
             c.drawText(date, cx, clockBase - clockCap - 34 * k, datePaint);
             c.drawText(clock, cx, clockBase, clockPaint);
@@ -972,7 +1067,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         int[] coins = HomeData.active();
         String[] values = new String[playingBottom != null ? 0 : HomeData.coinCount()];
         float total = spacing * (values.length - 1);
-        if (playingBottom != null) {
+        if (playingBottom != null && !Look.RETRO) {
             float bars = NowPlaying.barsWidth(bottomCap) + bottomCap * 0.6f;
             c.drawText(playingBottom, cx - (bars + playingBottomWidth) / 2 + bars, h - 92 * k, quotePaint);
             drawArt(c, cx - (bars + playingBottomWidth) / 2 - bottomCap * 0.8f, h - 92 * k - bottomCap / 2, bottomCap * 2.8f);

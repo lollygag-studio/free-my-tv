@@ -863,6 +863,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         handler.removeCallbacks(tick);
         handler.removeCallbacks(homeTick);
         handler.removeCallbacks(croutonTick);
+        handler.removeCallbacks(gestureTick);
+        gesture = CroutonMood.NONE;
         pausedAt = SystemClock.uptimeMillis();
         handler.removeCallbacks(bluetoothTick);
         handler.removeCallbacks(reloadSoon);
@@ -1086,9 +1088,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         lDate = Ui.text(Ui.semibold, 34 * k, L_DIM);
         lClock = Ui.numbers(Ui.light, 200 * k, L_INK);
         croutonText = new TextPaint(Ui.text(Ui.regular, 28 * k, Look.INK));
-        npTitlePaint = new TextPaint(Ui.text(Ui.semibold, 36 * k, Look.INK));
-        npSubPaint = new TextPaint(Ui.text(Ui.regular, 25 * k, Look.MUTED));
-        npHead = Ui.text(Ui.displaySemibold, 22 * k, Look.CORAL);
+        npCard = new PlayingCard(k);
         devName = new TextPaint(Ui.text(Ui.semibold, 26 * k, Look.INK));
         devState = new TextPaint(Ui.text(Ui.medium, 21 * k, Look.MUTED));
         croutonHead = new TextPaint(Ui.text(Ui.displaySemibold, 26 * k, Look.CORAL));
@@ -1164,6 +1164,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 heroDirty = true;
             }
             moodNow(false);
+            long t = SystemClock.uptimeMillis();
+            if (mood != null && !mood.dance && gesture == CroutonMood.NONE && t > nextGestureAt) {
+                if (nextGestureAt == 0) nextGestureAt = t + 10_000;
+                else startGesture(CroutonMood.idleGesture(moodScene.hour, moodRandom));
+            }
         }
 
         settleWhileSliding();
@@ -1963,40 +1968,17 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         playingClockCap = Ui.cap(lClockQuote);
         fitPaint.set(lClockQuote);
         playingClock = TextUtils.ellipsize(now, fitPaint, (CONTENT_R - MARGIN - 60) * k, TextUtils.TruncateAt.END).toString();
-        if (Look.RETRO) {   // the card's title and, under it, the rest of the line (artist · player)
-            String title = playing.title == null || playing.title.isEmpty() ? now : playing.title;
-            String rest = now.startsWith(title) ? now.substring(title.length()).replaceFirst("^\\s*·\\s*", "") : "";
-            npTitle = TextUtils.ellipsize(title, npTitlePaint, NP_TEXT_W * k, TextUtils.TruncateAt.END).toString();
-            npSub = TextUtils.ellipsize(rest, npSubPaint, NP_TEXT_W * k, TextUtils.TruncateAt.END).toString();
-        }
+        if (Look.RETRO) npCard.fit(now, playing.title);
     }
 
-    // Lollygag 98's "now playing" card under the weather: the cover, a pixel equalizer, the title big, the artist under it.
-    private static final float NP_TOP = 652, NP_H = 136, NP_W = 840, NP_TEXT_W = 640;
-    private String npTitle = "", npSub = "";
-    private TextPaint npTitlePaint, npSubPaint;
-    private Paint npHead;
-    private final Paint artPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
-    private final RectF artRect = new RectF();
+    // Lollygag 98's "now playing" card under the weather (PlayingCard).
+    private static final float NP_TOP = 652, NP_W = 840;
+    private PlayingCard npCard;
 
     private void drawNowPlayingCard(Canvas c) {
-        float left = MARGIN * k, top = NP_TOP * k, pad = 18 * k, side = NP_H * k - 2 * pad;
-        tmp.set(left, top, left + NP_W * k, top + NP_H * k);
-        Look.card(c, tmp, k, 1, retroFill, retroEdge);
-        artRect.set(left + pad, top + pad, left + pad + side, top + pad + side);
-        Bitmap art = playing.art;
-        if (art != null) {
-            c.drawBitmap(art, null, artRect, artPaint);
-        } else {   // no cover: a big pixel note on the card's colour
-            retroFill.setColor(Look.EDGE);
-            c.drawRect(artRect, retroFill);
-            Look.icon(c, NOTE_ICON, artRect.centerX(), artRect.centerY(), side * 0.55f, 0, 0, retroFill);
-        }
-        float x = artRect.right + 24 * k, cell = 6 * k;
-        Look.equalizer(c, x, top + pad + 26 * k, cell, System.currentTimeMillis(), SystemClock.uptimeMillis() < barsUntil, retroFill);
-        c.drawText("EN ÉCOUTE", x + Look.equalizerWidth(cell) + 14 * k, top + pad + 24 * k, npHead);
-        c.drawText(npTitle, x, top + pad + 68 * k, npTitlePaint);
-        c.drawText(npSub, x, top + pad + 98 * k, npSubPaint);
+        float left = MARGIN * k, top = NP_TOP * k;
+        npCard.draw(c, left, top, NP_W * k, playing.art);
+        npCard.equalizer(c, left, top, SystemClock.uptimeMillis() < barsUntil, System.currentTimeMillis());
     }
 
     /** Coin logo + price in the configured currency, in a row at the right end of the tab bar. */
@@ -5504,6 +5486,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             handler.removeCallbacks(this);
             if (!running || !Crouton.offered()) return;
             Crouton.read(getContext(), () -> moodNow(false));
+            HomeAssistant.refresh(getContext(), HomeView.this::lightsRead);   // a lamp that changes gets a word from Crouton
             handler.postDelayed(this, Crouton.POLL_MS);
         }
     };
@@ -5512,6 +5495,48 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private CroutonMood.Mood mood;
     private long moodAt, playStartAt, playStopAt, backAt, awayFor, pausedAt;
     private String moodPlaying;   // the title the mood last saw playing
+    private final java.util.Map<String, Boolean> lampsSeen = new java.util.HashMap<>();
+    private long lampAt;
+    private int gesture;
+    private long gestureAt, nextGestureAt;
+    private final Runnable gestureTick = new Runnable() {
+        @Override public void run() {
+            if (!running || gesture == CroutonMood.NONE) return;
+            if (SystemClock.uptimeMillis() - gestureAt > gestureMs(gesture)) gesture = CroutonMood.NONE;
+            else handler.postDelayed(this, 125);
+            heroDirty = true;
+            wake();
+        }
+    };
+
+    private static long gestureMs(int g) {
+        return g == CroutonMood.LOOK ? 3000 : g == CroutonMood.HOP ? 1500 : g == CroutonMood.YAWN ? 2500 : 2000;
+    }
+
+    private void startGesture(int g) {
+        if (g == CroutonMood.NONE || !clockMode()) return;
+        gesture = g;
+        gestureAt = SystemClock.uptimeMillis();
+        nextGestureAt = gestureAt + 15_000 + moodRandom.nextInt(25_000);
+        handler.removeCallbacks(gestureTick);
+        handler.post(gestureTick);
+    }
+
+    /** The lamps were read: one that came on or went off since the last read is news (the first read only learns them). */
+    private void lightsRead() {
+        drawerDirty = true;
+        wake();
+        for (HomeAssistant.Control ctl : HomeAssistant.controls()) {
+            if (!ctl.domain.equals("light") || ctl.state.isEmpty() || ctl.state.equals("unavailable")) continue;
+            Boolean was = lampsSeen.put(ctl.entity, ctl.on());
+            if (was != null && was != ctl.on()) {
+                moodScene.light = ctl.name;
+                moodScene.lightOn = ctl.on();
+                lampAt = SystemClock.uptimeMillis();
+                moodNow(true);
+            }
+        }
+    }
     private String[] croutonLines = new String[0];
     private int croutonFrame, croutonStep;
 
@@ -5532,7 +5557,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         s.rain = wx.code >= 51 && wx.code <= 82;   // WMO: drizzle, rain and showers
         s.realState = Crouton.realState();
         s.haLine = Crouton.haLine();
+        s.sinceLight = lampAt == 0 ? -1 : now - lampAt;
         mood = CroutonMood.pick(s, mood == null ? null : mood.line, moodRandom);
+        startGesture(mood.gesture);
         moodAt = now;
         croutonLines = wrap(mood.line, croutonText, 470 * k, 3);
         heroDirty = true;
@@ -5573,15 +5600,29 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** The plant sitting on the shelf at the right, hopping when it dances, and what it says in a bubble beside it. */
     private void drawCrouton(Canvas c) {
         if (mood == null) return;
-        Bitmap[] frames = Crouton.frames(mood.sprite);
+        long since = SystemClock.uptimeMillis() - gestureAt;
+        Bitmap[] frames = Crouton.frames(gesture == CroutonMood.YAWN ? "dort" : mood.sprite);
         if (frames == null || frames.length == 0) return;
         Bitmap frame = frames[croutonFrame % frames.length];
         // A whole number of screen pixels per sprite pixel, on whole pixels: each square stays square and sharp.
         float px = Math.max(1, Math.round(6 * k)), size = frame.getWidth() * px;
         float right = Math.round((CONTENT_R - 10) * k), bottom = Math.round((L_PLATTER_TOP + 10) * k);
         float hop = mood.dance && croutonStep % 2 == 1 ? 2 * px : 0;
+        if (gesture == CroutonMood.HOP && since / 180 % 2 == 0) hop += 3 * px;
         cell.set(right - size, bottom - size - hop, right, bottom - hop);
-        c.drawBitmap(frame, null, cell, croutonPaint);
+        if (gesture == CroutonMood.LOOK) {   // looks the other way for a moment
+            c.save();
+            c.scale(-1, 1, cell.centerX(), 0);
+            c.drawBitmap(frame, null, cell, croutonPaint);
+            c.restore();
+        } else {
+            c.drawBitmap(frame, null, cell, croutonPaint);
+        }
+        if (gesture == CroutonMood.HEART) {   // a heart rising from its leaves, fading out
+            float p = Math.min(1, since / (float) gestureMs(CroutonMood.HEART)), hc = 6 * k;
+            int color = Ui.alpha(Look.CORAL, 1 - p * p);
+            Look.grid(c, Look.HEART, cell.centerX() - 3.5f * hc, cell.top + 50 * k - p * 70 * k, hc, 0, retroFill, color, color, color);
+        }
         if (mood.dance) {   // two notes floating up and down beside the leaves, by turns
             float n = 34 * k, up = croutonStep % 2 == 0 ? 0 : 10 * k;
             Look.icon(c, NOTE_ICON, cell.right - 30 * k, cell.top + 70 * k - up, n, 0, 0, retroFill);

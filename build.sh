@@ -142,6 +142,7 @@ final class Config {
     static final String HA_URL = "$(prop home_assistant_url '')";
     static final String HA_ENTITIES = "$(prop home_assistant_entities '')";
     static final String LOOK = "$(prop look '')";   // lollygag98: the house look (Look)
+    static final String CROUTON = "$(prop crouton '')";   // the plant's state and line on the home screen (Crouton)
     static final String HA_MEDIA = "$(prop home_assistant_media '')";   // a media_player for Now Playing (HomeMedia)
     static final boolean HOME_ASSISTANT = $HA;   // home_assistant_url and _entities set: Home Settings shows its row
     static final boolean DISABLE_ASSISTANT = $ASSIST;

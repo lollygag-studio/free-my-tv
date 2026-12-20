@@ -3,6 +3,7 @@ package io.freemytv;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -86,15 +87,156 @@ final class Look {
     };
 
     static void tv(Canvas c, float cx, float cy, float size, Paint p) {
-        float cell = size / TV[0].length(), left = cx - size / 2, top = cy - cell * TV.length / 2;
-        for (int y = 0; y < TV.length; y++) {
-            for (int x = 0; x < TV[y].length(); x++) {
-                char ch = TV[y].charAt(x);
+        float cell = size / TV[0].length();
+        grid(c, TV, cx - size / 2, cy - cell * TV.length / 2, cell, 0, p, INK, CORAL, TEAL);
+    }
+
+    /** The logo: the little TV, then "Lollygag TV" in the pixel font; `cy` is the line's middle. Returns its width. */
+    static float logo(Canvas c, float left, float cy, float height, Paint squares, Paint title) {
+        float size = height * TV[0].length() / TV.length;
+        tv(c, left + size / 2, cy, size, squares);
+        float x = left + size + height * 0.45f;
+        c.drawText("Lollygag", x, cy + capHalf(title), title);
+        x += title.measureText("Lollygag ");
+        int ink = title.getColor();
+        title.setColor(CORAL);
+        c.drawText("TV", x, cy + capHalf(title), title);
+        title.setColor(ink);
+        return x + title.measureText("TV") - left;
+    }
+
+    private static float capHalf(Paint p) {
+        Paint.FontMetrics m = p.getFontMetrics();
+        return -m.ascent * 0.36f;
+    }
+
+    /**
+     * Draws a picture written as text, one square per character: '#' in `ink`, 'o' in `accent`, '+' in `third`, '.'
+     * left empty. `gap` leaves that much between the squares (0: solid).
+     */
+    static void grid(Canvas c, String[] rows, float left, float top, float cell, float gap, Paint p, int ink, int accent, int third) {
+        for (int y = 0; y < rows.length; y++) {
+            for (int x = 0; x < rows[y].length(); x++) {
+                char ch = rows[y].charAt(x);
                 if (ch == '.') continue;
-                p.setColor(ch == 'o' ? CORAL : ch == '+' ? TEAL : INK);
-                c.drawRect(left + x * cell, top + y * cell, left + (x + 1) * cell, top + (y + 1) * cell, p);
+                p.setColor(ch == 'o' ? accent : ch == '+' ? third : ink);
+                if (Color.alpha(p.getColor()) == 0) continue;
+                c.drawRect(left + x * cell, top + y * cell, left + (x + 1) * cell - gap, top + (y + 1) * cell - gap, p);
             }
         }
+    }
+
+    // MARK: - The clock's digits, 3 × 5 like a game's score: thick enough to read from the sofa
+
+    private static final String[][] DIGITS = {
+        {"###", "#.#", "#.#", "#.#", "###"}, {".#.", "##.", ".#.", ".#.", "###"}, {"###", "..#", "###", "#..", "###"},
+        {"###", "..#", "###", "..#", "###"}, {"#.#", "#.#", "###", "..#", "..#"}, {"###", "#..", "###", "..#", "###"},
+        {"###", "#..", "###", "#.#", "###"}, {"###", "..#", "..#", "..#", "..#"}, {"###", "#.#", "###", "#.#", "###"},
+        {"###", "#.#", "###", "..#", "###"},
+    };
+    private static final String[] COLON = {".", "#", ".", "#", "."};
+
+    private static String[] glyph(char ch) {
+        if (ch >= '0' && ch <= '9') return DIGITS[ch - '0'];
+        return ch == ':' ? COLON : null;
+    }
+
+    /** Width of `text` in squares of `cell`: one square between glyphs, two for anything else (a space, AM/PM). */
+    static float digitsWidth(String text, float cell) {
+        int n = 0;
+        for (int i = 0; i < text.length(); i++) {
+            String[] g = glyph(text.charAt(i));
+            n += (g == null ? 2 : g[0].length()) + (i < text.length() - 1 ? 1 : 0);
+        }
+        return n * cell;
+    }
+
+    /** The time in square digits, 5 squares high, its bottom on `baseline`, with the cards' hard shadow under it. */
+    static void digits(Canvas c, String text, float left, float baseline, float cell, int ink, Paint p) {
+        float top = baseline - 5 * cell, gap = 0, drop = cell / 4;
+        for (int pass = 0; pass < 2; pass++) {
+            float x = left + (pass == 0 ? drop : 0), y = top + (pass == 0 ? drop : 0);
+            int color = pass == 0 ? SHADOW : ink;
+            for (int i = 0; i < text.length(); i++) {
+                String[] g = glyph(text.charAt(i));
+                if (g == null) { x += 3 * cell; continue; }
+                grid(c, g, x, y, cell, gap, p, color, color, color);
+                x += (g[0].length() + 1) * cell;
+            }
+        }
+    }
+
+    // MARK: - Icons, 12 squares wide
+
+    private static final String[] FILM = {
+        "############", "#.##.##.##.#", "############", "#..........#", "#..........#",
+        "#..........#", "#..........#", "############", "#.##.##.##.#", "############"};
+    private static final String[] NOTE = {
+        "....########", "....########", "....#......#", "....#......#", "....#......#",
+        "....#......#", "..###....###", ".####...####", ".####...####", "..##.....##."};
+    private static final String[] MOON = {
+        "....###.....", "..###.....o.", ".###.....ooo", ".##.......o.", "###.........", "###.........",
+        "###.........", ".###......##", ".#####..####", "..########..", "....####...."};
+    private static final String[] MUTE = {
+        "....#.......", "...##.......", "..###..o...o", "####...oo.oo", "####....ooo.",
+        "####....ooo.", "####...oo.oo", "..###..o...o", "...##.......", "....#......."};
+    private static final String[] SPEAKER = {
+        ".##########.", ".#........#.", ".#...##...#.", ".#........#.", ".#..####..#.", ".#.##..##.#.",
+        ".#.#....#.#.", ".#.##..##.#.", ".#..####..#.", ".#........#.", ".##########."};
+    private static final String[] BULB = {
+        "....####....", "..##oooo##..", ".#oooooooo#.", ".#oooooooo#.", ".#oooooooo#.",
+        "..#oooooo#..", "...#oooo#...", "....####....", "....####....", ".....##....."};
+    private static final String[] BARS = {
+        ".........oo.", "...##....oo.", "...##....oo.", "...##.##.oo.", "##.##.##.oo.",
+        "##.##.##.oo.", "##.##.##.oo.", "##.##.##.oo.", "............", "############"};
+    private static final String[] PLAY = {
+        "..#.........", "..###.......", "..#####.....", "..#######...", "..#########.",
+        "..#######...", "..#####.....", "..###.......", "..#........."};
+    private static final String[] SCREEN = {
+        "############", "#..........#", "#..........#", "#..........#", "#..........#",
+        "#..........#", "############", "....####....", "..########.."};
+    private static final String[] APPS = {
+        ".##..##..##.", ".##..##..##.", "............", "............", ".##..##..##.",
+        ".##..##..##.", "............", "............", ".##..##..##.", ".##..##..##."};
+    private static final String[] GEAR = {
+        "....####....", ".##.####.##.", ".##########.", "..###..###..", "####....####", "###......###",
+        "###......###", "####....####", "..###..###..", ".##########.", ".##.####.##.", "....####...."};
+    private static final String[] SLIDERS = {
+        ".ooo........", "############", ".ooo........", "............", ".......ooo..", "############",
+        ".......ooo..", "............", "...ooo......", "############", "...ooo......"};
+    private static final String[] STACK = {
+        "..########..", "............", ".##########.", "............", "############",
+        "#..........#", "#..........#", "#..........#", "#..........#", "############"};
+
+    /**
+     * The pixel icon for a drawer tile: by the Home Assistant icon (mdi:…) when it has one, else by the symbol upstream
+     * gives it. null: none drawn here, upstream's symbol stays.
+     */
+    static String[] icon(String mdi, String symbol) {
+        String m = mdi == null ? "" : mdi;
+        if (m.contains("movie") || m.contains("film") || m.contains("theater")) return FILM;
+        if (m.contains("music-box") || m.contains("equalizer") || m.contains("waveform")) return BARS;
+        if (m.contains("music")) return NOTE;
+        if (m.contains("night") || m.contains("sleep") || m.contains("moon")) return MOON;
+        if (m.contains("volume-off") || m.contains("mute")) return MUTE;
+        if (m.contains("speaker")) return SPEAKER;
+        if (m.contains("lightbulb") || m.contains("lamp")) return BULB;
+        switch (symbol == null ? "" : symbol) {
+            case "lightbulb": return BULB;
+            case "play": return PLAY;
+            case "tv": case "live_tv": case "hdmi": return SCREEN;
+            case "apps": return APPS;
+            case "settings": return GEAR;
+            case "tv_settings": return SLIDERS;
+            case "recents": return STACK;
+            default: return null;
+        }
+    }
+
+    /** An icon centred on (cx, cy), `size` wide; `lit` is the colour of its 'o' squares (a lamp's light, an accent). */
+    static void icon(Canvas c, String[] rows, float cx, float cy, float size, int ink, int lit, Paint p) {
+        float cell = size / 12;
+        grid(c, rows, cx - size / 2, cy - cell * rows.length / 2, cell, 0, p, ink, lit, lit);
     }
 
     /** A card: its hard shadow down and to the right, the face, a 2 px edge. `unit` is one pixel at 1080p. */

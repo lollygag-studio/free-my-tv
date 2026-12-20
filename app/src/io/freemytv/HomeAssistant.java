@@ -59,6 +59,7 @@ final class HomeAssistant {
         volatile String name;
         volatile String state = "";   // as Home Assistant says it ("on", "off", "open", "unavailable"…); "" = not read
         volatile String deviceClass;   // a cover's, once read ("" when it has none); null = not read yet
+        volatile String icon = "";   // its "mdi:…" icon as the server gives it, "" when it has none (Look's pixel icons)
 
         /** `given` is the name set in home_assistant_entities, "" for the server's. */
         Control(String entity, String given) {
@@ -215,6 +216,7 @@ final class HomeAssistant {
             JSONObject attributes = o.optJSONObject("attributes");
             String name = attributes == null ? "" : attributes.optString("friendly_name", "").trim();
             if (!name.isEmpty() && !ctl.named) ctl.name = name;
+            ctl.icon = attributes == null ? "" : attributes.optString("icon", "");
             if (ctl.domain.equals("cover")) {
                 String dc = attributes == null ? "" : attributes.optString("device_class", "").trim().toLowerCase(Locale.ROOT);
                 if (!SAFE_COVERS.contains(dc) && !dc.equals(ctl.deviceClass)) {

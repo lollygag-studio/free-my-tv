@@ -109,6 +109,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private static final float CAPSULE_TOP = 46, CAPSULE_H = 68, BUTTON = 56;
     // Bottom drawer (measured with it open; everything moves up by SHIFT).
     private static final float SHIFT = 560, ROW_TITLE = 518, ROW_TOP = 540, ROW_H = 126, CARDS_TOP = 708, CARDS_H = 300;
+    // Lollygag 98: the drawer climbs higher and Home Assistant gets a row of its own under the inputs and shortcuts.
+    private static final float R_SHIFT = 740, R_ROW_TITLE = 336, R_ROW_TOP = 356, R_HA_TITLE = 530, R_HA_TOP = 550, R_CARDS_TOP = 712;
     // "All Apps" sheet.
     private static final int COLUMNS = 5, VISIBLE_ROWS = 3;
     private static final float GRID_W = 300, GRID_H = 169, GRID_GAP = 40, GRID_ROW = 239, GRID_TOP = 196, GRID_RADIUS = 22;
@@ -375,6 +377,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final Paint veil = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint retroFill = new Paint(Paint.ANTI_ALIAS_FLAG), retroRing = Look.ringPaint();   // Look
+    private final Paint retroEdge = Look.ringPaint(), croutonPaint = new Paint();   // sprites stay sharp: no filtering
+    private TextPaint croutonText, croutonHead;
+    private Paint logoTitle;
     private final Paint tileFill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF tmp = new RectF(), cell = new RectF(), screen = new RectF();
     private final TextPaint fitPaint = new TextPaint();
@@ -798,6 +803,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         Plex.setListener(plexChanged);
         recs.setBlur(Prefs.blur());   // Home Settings may have changed it: the backdrops are built again
         data.refreshIfStale();
+        if (Crouton.offered()) handler.post(croutonTick);
         recs.refreshIfStale();
         Photos.importInbox(getContext(), ownReady);   // photos a computer just sent
         ImmichPhotos.syncIfDue(getContext(), ownReady);   // or a new choice from the Immich server, every 6 hours
@@ -848,6 +854,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         Choreographer.getInstance().removeFrameCallback(this);
         handler.removeCallbacks(tick);
         handler.removeCallbacks(homeTick);
+        handler.removeCallbacks(croutonTick);
         handler.removeCallbacks(bluetoothTick);
         handler.removeCallbacks(reloadSoon);
         handler.removeCallbacks(watchSoon);
@@ -951,7 +958,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         float kk = width / 1920f;
         measure(sky, width, height);
         bleed = BurnIn.reach(kk);
-        measure(heroLayer, width + 2 * bleed, Math.round(790 * kk));
+        measure(heroLayer, width + 2 * bleed, Math.round((Look.RETRO ? 830 : 790) * kk));   // Look: Crouton sits on the shelf
         // The icons at the top left need the whole width; with them off the layer keeps its old size (the corner buttons
         // only), so the GPU still composites a small layer.
         statusWide = Prefs.statusIcons();
@@ -960,7 +967,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         // cheaper for the GPU to composite on every frame of the drawer animation.
         measure(platter, width, Math.round(320 * kk));
         measure(tiles, width, Math.round(270 * kk));
-        measure(drawerLayer, width, Math.round(600 * kk));
+        measure(drawerLayer, width, Math.round((Look.RETRO ? 780 : 600) * kk));   // Look: two rows, higher up
         measure(sheetLayer, width, height);
         measure(menuLayer, width, height);
         measure(toastLayer, width, Math.round(220 * kk));   // full width: a toast may sit right of a long title
@@ -980,7 +987,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         place(status, statusWide ? 0 : width - status.getMeasuredWidth(), 0);
         place(platter, 0, Math.round(750 * kk));
         place(tiles, 0, Math.round(790 * kk));
-        place(drawerLayer, 0, Math.round(470 * kk));
+        place(drawerLayer, 0, Math.round((Look.RETRO ? 290 : 470) * kk));
         sheetLayer.layout(0, 0, width, height);
         menuLayer.layout(0, 0, width, height);
         sheetLayer.setPivotX(width / 2f);
@@ -1069,6 +1076,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         lTip.setTextAlign(Paint.Align.CENTER);
         lDate = Ui.text(Ui.semibold, 34 * k, L_DIM);
         lClock = Ui.numbers(Ui.light, 200 * k, L_INK);
+        croutonText = new TextPaint(Ui.text(Ui.regular, 28 * k, Look.INK));
+        croutonHead = new TextPaint(Ui.text(Ui.displaySemibold, 26 * k, Look.CORAL));
+        logoTitle = Ui.text(Ui.displaySemibold, 40 * k, Look.INK);
         lClock.setLetterSpacing(-0.01f);
         lWeather = Ui.text(Ui.medium, 34 * k, L_DIM);
         lClockQuote = Ui.numbers(Ui.medium, 28 * k, L_DIM);
@@ -1133,6 +1143,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         float dt = lastNanos == 0 ? 1 / 60f : Math.min(0.05f, (frameTimeNanos - lastNanos) / 1e9f);
         lastNanos = frameTimeNanos;
         long up = SystemClock.uptimeMillis();
+        Crouton.Shown crouton = Crouton.now();
+        if (crouton != null && crouton.frames.length > 1 && clockMode()) {
+            int frame = (int) (System.currentTimeMillis() / Crouton.FRAME_MS % 2);
+            if (frame != croutonFrame) {
+                croutonFrame = frame;
+                heroDirty = true;
+            }
+        }
 
         settleWhileSliding();
         boolean tilesMoving = step(tileFocus, dt);
@@ -1244,7 +1262,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private void updateMotion() {
         float d = drawer.value, dc = Ui.clamp(d), s = Ui.clamp(sheet.value);
         float home = 1 - s, top = home * (1 - smoothstep(0, 0.32f, dc));
-        float shift = SHIFT * k;
+        float shift = (Look.RETRO ? R_SHIFT : SHIFT) * k;
         float lift = -d * shift;
         show(heroLayer, top, lift);
         show(status, top, lift);
@@ -2231,14 +2249,21 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         int groups = Math.max(1, (drawerInputs > 0 ? 1 : 0) + (drawerBt > drawerInputs ? 1 : 0) + (drawerHome > drawerBt ? 1 : 0)
                 + (n > drawerHome ? 1 : 0));
         float tw = Math.min(230 * k, (right - left - Math.max(0, n - groups) * gap - (groups - 1) * groupGap) / Math.max(1, n));
-        float x = left, top = ROW_TOP * k;
+        float x = left, top = (twoRows() ? R_ROW_TOP : ROW_TOP) * k;
         for (int i = 0; i < n; i++) {
-            if ((i == drawerInputs || i == drawerBt || i == drawerHome) && i > 0) x += groupGap - gap;
+            if (twoRows() && i == drawerHome) {   // Home Assistant starts its own row, as wide as the screen allows
+                int rest = n - drawerHome;
+                tw = Math.min(230 * k, (right - left - (rest - 1) * gap) / rest);
+                x = left;
+                top = R_HA_TOP * k;
+            } else if ((i == drawerInputs || i == drawerBt || i == drawerHome) && i > 0) {
+                x += groupGap - gap;
+            }
             drawerRects[i].set(x, top, x + tw, top + ROW_H * k);
             snap(drawerRects[i]);
             x += tw + gap;
         }
-        float cardsTop = CARDS_TOP * k, split = left + (right - left) * 0.585f;
+        float cardsTop = (Look.RETRO ? R_CARDS_TOP : CARDS_TOP) * k, split = left + (right - left) * 0.585f;
         boolean wx = Prefs.weather(), qt = Prefs.quotes() && HomeData.active().length > 0;
         // A card that is off gives its room to the other one.
         weatherCard.set(left, cardsTop, qt ? split - 16 * k : right, cardsTop + CARDS_H * k);
@@ -2262,7 +2287,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         drawerOpen = true;
         drawer.target = 1;
         zone = Z_DRAWER;
-        drawerIndex = shelf.isEmpty() ? 0 : nearest(drawerRects, tileRects[shelfIndex].centerX());
+        drawerIndex = shelf.isEmpty() ? 0 : twoRows() ? nearest(drawerRects, 0, drawerHome, tileRects[shelfIndex].centerX())
+                : nearest(drawerRects, tileRects[shelfIndex].centerX());
         for (int i = 0; i < drawerFocus.length; i++) drawerFocus[i].snap(i == drawerIndex ? 1 : 0);
         drawerDirty = true;
         readHome();
@@ -2391,11 +2417,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         hourTemp.setColor(drawerInk(0.95f));
         dayLow.setColor(tone(L_DIM, 0xADFFFFFF));
         pricePaint.setColor(drawerInk(0.95f));
-        float titleBase = ROW_TITLE * k;
+        float titleBase = (twoRows() ? R_ROW_TITLE : ROW_TITLE) * k;
         if (drawerInputs > 0) c.drawText(Ui.tr("Inputs"), drawerRects[0].left + 4 * k, titleBase, rowTitle);
         if (drawerInputs < drawerBt) c.drawText(Ui.tr("Shortcuts"), drawerRects[drawerInputs].left + 4 * k, titleBase, rowTitle);
         if (drawerBt < drawerHome) c.drawText(Ui.tr("Bluetooth"), drawerRects[drawerBt].left + 4 * k, titleBase, rowTitle);
-        if (drawerHome < drawerItems.size()) c.drawText("Home Assistant", drawerRects[drawerHome].left + 4 * k, titleBase, rowTitle);
+        if (drawerHome < drawerItems.size()) {
+            c.drawText("Home Assistant", drawerRects[drawerHome].left + 4 * k, twoRows() ? R_HA_TITLE * k : titleBase, rowTitle);
+        }
         int top = -1;
         for (int i = 0; i < drawerItems.size(); i++) if (drawerFocus[i].value > 0.02f && (top < 0 || drawerFocus[i].value > drawerFocus[top].value)) top = i;
         for (int i = 0; i < drawerItems.size(); i++) if (i != top) drawDrawerTile(c, i);
@@ -2406,6 +2434,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** Square drawer button: symbol and name; an input with no device is dimmed. Focused: white, with dark text. */
     private void drawDrawerTile(Canvas c, int i) {
+        if (Look.RETRO) {
+            drawRetroTile(c, i);
+            return;
+        }
         HomeApps.Item it = drawerItems.get(i);
         float f = Ui.clamp(drawerFocus[i].value), s = 1 + 0.07f * f;
         RectF base = drawerRects[i];
@@ -2436,6 +2468,48 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         fitPaint.set(drawerLabel);
         String label = TextUtils.ellipsize(it.label, fitPaint, room, TextUtils.TruncateAt.END).toString();
         c.drawText(label, cx, cell.top + cell.height() * 0.8f, drawerLabel);
+        drawerLabel.setTextSize(23 * k);
+    }
+
+    /** Lollygag 98: Home Assistant on its own row under the inputs and shortcuts (when there's something above it). */
+    private boolean twoRows() {
+        return Look.RETRO && drawerHome > 0 && drawerHome < drawerItems.size();
+    }
+
+    /**
+     * Lollygag 98's drawer button: a flat card on its hard shadow, a pixel icon, the name. Focused, it turns coral and
+     * comes up off its shadow, like the dashboard's cards; a lamp that is on has its bulb lit amber.
+     */
+    private void drawRetroTile(Canvas c, int i) {
+        HomeApps.Item it = drawerItems.get(i);
+        float f = Ui.clamp(drawerFocus[i].value), lift = 3 * k * f;
+        cell.set(drawerRects[i]);
+        cell.offset(-lift, -lift);
+        float r = Look.RADIUS * k;
+        tmp.set(drawerRects[i]);
+        tmp.offset(4 * k, 4 * k);
+        Look.shadow(c, tmp, r, retroFill);
+        retroFill.setColor(blend(Look.CARD, Look.CORAL, f));
+        c.drawRoundRect(cell, r, r, retroFill);
+        retroEdge.setColor(blend(Look.EDGE, Look.CORAL, f));
+        retroEdge.setStrokeWidth(2 * k);
+        c.drawRoundRect(cell, r, r, retroEdge);
+        boolean off = (it.kind == HomeApps.INPUT || it.kind == HomeApps.BLUETOOTH) && !it.connected
+                || it.kind == HomeApps.HOME_ASSISTANT && it.control != null && !it.control.on();
+        int ink = blend(off ? Look.MUTED : Look.INK, Look.GROUND, f);
+        boolean lamp = it.control != null && "light".equals(it.control.domain);
+        int lit = lamp ? (off ? 0 : Look.AMBER) : blend(Look.CORAL, Look.INK, f);
+        String[] icon = Look.icon(it.control != null ? it.control.icon : null, it.symbol);
+        float cx = cell.centerX(), iy = cell.top + cell.height() * 0.4f;
+        if (icon != null) Look.icon(c, icon, cx, iy, 36 * k, ink, lit, retroFill);
+        else Symbols.draw(getContext(), c, it.symbol, cx, iy, 34 * k, ink);
+        drawerLabel.setColor(ink);
+        drawerLabel.setTextSize(23 * k);
+        float room = cell.width() - 16 * k, wide = drawerLabel.measureText(it.label);
+        if (wide > room) drawerLabel.setTextSize(Math.max(18 * k, 23 * k * room / wide));
+        fitPaint.set(drawerLabel);
+        String label = TextUtils.ellipsize(it.label, fitPaint, room, TextUtils.TruncateAt.END).toString();
+        c.drawText(label, cx, cell.top + cell.height() * 0.82f, drawerLabel);
         drawerLabel.setTextSize(23 * k);
     }
 
@@ -3477,9 +3551,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             }
             default:
                 if (dx != 0) {
-                    int next = Math.max(0, Math.min(drawerItems.size() - 1, drawerIndex + dx));
+                    boolean ha = twoRows() && drawerIndex >= drawerHome;   // two rows: ← → stay in the row
+                    int lo = ha ? drawerHome : 0, hi = twoRows() && !ha ? drawerHome - 1 : drawerItems.size() - 1;
+                    int next = Math.max(lo, Math.min(hi, drawerIndex + dx));
                     if (next == drawerIndex) return;
                     drawerIndex = next;
+                } else if (twoRows() && (dy > 0) == (drawerIndex < drawerHome)) {
+                    float x = drawerRects[drawerIndex].centerX();
+                    drawerIndex = dy > 0 ? nearest(drawerRects, drawerHome, drawerItems.size(), x) : nearest(drawerRects, 0, drawerHome, x);
                 } else if (dy < 0) {
                     closeDrawer();
                 } else if (talkBack() && !widgets().isEmpty()) {
@@ -3496,9 +3575,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     private static int nearest(RectF[] rects, float x) {
-        int best = 0;
+        return nearest(rects, 0, rects.length, x);
+    }
+
+    /** The one of rects[from, to) closest to x. */
+    private static int nearest(RectF[] rects, int from, int to, float x) {
+        int best = from;
         float bestDistance = Float.MAX_VALUE;
-        for (int i = 0; i < rects.length; i++) {
+        for (int i = from; i < to; i++) {
             float d = Math.abs(rects[i].centerX() - x);
             if (d < bestDistance) {
                 bestDistance = d;
@@ -5203,7 +5287,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private void drawClock(Canvas c) {
         float x = MARGIN * k;
         c.drawText(dateText, x - Ui.leftBearing(lDate, dateText), L_DATE_BASE * k, lDate);
-        c.drawText(clockText, x - Ui.leftBearing(lClock, clockText), L_CLOCK_BASE * k, lClock);
+        if (Look.RETRO) {
+            Look.digits(c, clockText, x, L_CLOCK_BASE * k, 28 * k, lClock.getColor(), retroFill);
+            drawCrouton(c);
+        } else {
+            c.drawText(clockText, x - Ui.leftBearing(lClock, clockText), L_CLOCK_BASE * k, lClock);
+        }
         HomeData.Weather wx = data.weather;
         if (!Prefs.weather() || Double.isNaN(wx.temp)) return;
         if (data.weatherAt != weatherLineAt || Prefs.version != weatherLinePrefs || !Ui.language.equals(weatherLineLanguage)) {
@@ -5218,6 +5307,74 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         float sw = Symbols.width(getContext(), symbol, size);
         Symbols.draw(getContext(), c, symbol, x + sw / 2, base - Ui.halfCap(lWeather), size, lWeather.getColor());
         c.drawText(weatherLine, x + sw + 16 * k, base, lWeather);
+    }
+
+    // MARK: - Crouton (Lollygag 98)
+
+    private final Runnable croutonTick = new Runnable() {
+        @Override public void run() {
+            handler.removeCallbacks(this);
+            if (!running || !Crouton.offered()) return;
+            Crouton.read(getContext(), HomeView.this::croutonChanged);
+            handler.postDelayed(this, Crouton.POLL_MS);
+        }
+    };
+    private String[] croutonLines = new String[0];
+    private String croutonTitle = "";
+    private int croutonFrame;
+
+    /** A new state or line: the bubble's lines are cut here, never while drawing. */
+    private void croutonChanged() {
+        Crouton.Shown s = Crouton.now();
+        croutonTitle = s == null ? "" : "Crouton · " + s.state;
+        croutonLines = s == null ? new String[0] : wrap(s.line, croutonText, 470 * k, 3);
+        heroDirty = true;
+        wake();
+    }
+
+    /** `text` in at most `max` lines of `width`, the last one cut with an ellipsis. */
+    private static String[] wrap(String text, TextPaint paint, float width, int max) {
+        List<String> lines = new ArrayList<>();
+        String rest = text.trim();
+        while (!rest.isEmpty() && lines.size() < max) {
+            int n = paint.breakText(rest, true, width, null);
+            if (n < rest.length()) {
+                int space = rest.lastIndexOf(' ', n);
+                if (space > 0) n = space;
+            }
+            if (lines.size() == max - 1 && n < rest.length()) {
+                lines.add(TextUtils.ellipsize(rest, paint, width, TextUtils.TruncateAt.END).toString());
+                break;
+            }
+            lines.add(rest.substring(0, n).trim());
+            rest = rest.substring(n).trim();
+        }
+        return lines.toArray(new String[0]);
+    }
+
+    /** The plant sitting on the shelf at the right, and what it says in a bubble beside it. */
+    private void drawCrouton(Canvas c) {
+        Crouton.Shown s = Crouton.now();
+        if (s == null || s.frames.length == 0) return;
+        Bitmap frame = s.frames[croutonFrame % s.frames.length];
+        float size = frame.getWidth() * 7 * k, right = (CONTENT_R - 10) * k, bottom = (L_PLATTER_TOP + 6) * k;
+        cell.set(right - size, bottom - size, right, bottom);
+        c.drawBitmap(frame, null, cell, croutonPaint);
+        if (croutonLines.length == 0) return;
+        float pad = 24 * k, line = 38 * k, w = 470 * k + 2 * pad, h = pad * 2 + 44 * k + line * croutonLines.length;
+        float bx = cell.left + size * 0.12f - w, by = cell.top + 60 * k;   // the sprite has an empty margin
+        tmp.set(bx, by, bx + w, by + h);
+        Look.card(c, tmp, k, 1, retroFill, retroEdge);
+        // The tail: three steps of squares toward the plant.
+        float sq = 8 * k, ty = by + 46 * k;
+        for (int j = 0; j < 3; j++) {
+            retroFill.setColor(Look.EDGE);
+            c.drawRect(tmp.right + j * sq, ty + j * sq, tmp.right + (j + 1) * sq, ty + (j + 1) * sq, retroFill);
+        }
+        c.drawText(croutonTitle, bx + pad, by + pad + 26 * k, croutonHead);
+        for (int j = 0; j < croutonLines.length; j++) {
+            c.drawText(croutonLines[j], bx + pad, by + pad + 44 * k + line * (j + 1) - 8 * k, croutonText);
+        }
     }
 
     /**
@@ -5368,10 +5525,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** Wi-Fi/Ethernet, Bluetooth (when something is connected) and a USB drive, at the top left. */
     private void drawStatusIcons(Canvas c) {
+        float logo = Look.RETRO && clockMode() ? Look.logo(c, MARGIN * k, L_BUTTON_CY * k, 40 * k, retroFill, logoTitle) : 0;
         if (!Prefs.statusIcons()) return;
         float height = L_STATUS * k, gap = L_STATUS_GAP * k;
         int color = Ui.alpha(tone(L_INK, 0xEBFFFFFF), 0.85f);
-        float x = MARGIN * k;
+        float x = MARGIN * k + (logo > 0 ? logo + 2 * gap : 0);
         // The top title ("For You", or "Continue Watching") is on this line too: the icons start after it, not on it.
         if (!clockMode()) x += lTitle.measureText(picksMode() ? Ui.tr("For You") : Ui.tr("Continue Watching")) + gap;
         if (network != 0) x = drawStatusIcon(c, network == 2 ? "ethernet" : "wifi", x, height, gap, color);

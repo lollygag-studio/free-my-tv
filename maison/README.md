@@ -12,6 +12,8 @@ La branche `maison` part d'une version publiée (v2.0.0) et reste la plus petite
 | `HomeMedia.java`, `NowPlaying.java`, `DreamView.java` | Le lecteur Music Assistant (`home_assistant_media`) dans « En cours de lecture », avec sa pochette sur l'économiseur |
 | `HomeAssistant.java` | Un `media_player` dans les boutons : OK = lecture/pause |
 | `Look.java`, `app/assets/fonts/` | Le look Lollygag 98 (`look=lollygag98`), repris du thème Home Assistant de la maison : fond prune tramé, cartes à ombre dure, sélection corail, polices Pixelify Sans et Chakra Petch (licence OFL, fichiers à côté). Sans `look=`, rien ne change |
+| `Look.java`, `HomeView.java` | En Lollygag 98 : logo « Lollygag TV », horloge en gros chiffres pixel, Home Assistant sur sa propre rangée du tiroir, icônes pixel choisies d'après l'icône HA (`mdi:…`) |
+| `Crouton.java`, `app/assets/crouton/` | Crouton assis sur l'étagère avec sa réplique (`crouton=sensor.plante_etat,sensor.plante_replique`). Les images viennent du tableau de bord HA : `python3 -I maison/crouton_images.py <dossier des GIF>` après un changement de sprites |
 
 ## Compiler
 

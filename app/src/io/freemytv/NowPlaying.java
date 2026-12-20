@@ -3,6 +3,7 @@ package io.freemytv;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -82,20 +83,32 @@ public class NowPlaying extends NotificationListenerService {
             @Override public void onSessionDestroyed() { update(); }
         };
         private boolean on, polling;
-        private String mediaText, mediaTitle;   // what HomeMedia last read: shown while nothing on the TV plays
+        private String mediaText, mediaTitle, mediaPicture;   // what HomeMedia last read: shown while the TV plays nothing
+        private Bitmap mediaArt;
         private final Runnable poll = new Runnable() {
             @Override public void run() {
                 if (!polling) return;
-                HomeMedia.read(context, (text, title) -> handler.post(() -> {
+                HomeMedia.read(context, (text, title, picture) -> handler.post(() -> {
                     if (!polling) return;
                     mediaText = text;
                     mediaTitle = title;
+                    if (!Objects.equals(picture, mediaPicture)) {   // a new cover (the path changes with the track)
+                        mediaPicture = picture;
+                        mediaArt = null;
+                        if (picture != null) HomeMedia.art(context, picture, a -> handler.post(() -> {
+                            if (!polling || !picture.equals(mediaPicture)) return;
+                            mediaArt = a;
+                            update();
+                        }));
+                    }
                     update();
                     handler.postDelayed(poll, HomeMedia.POLL_MS);
                 }));
             }
         };
         volatile String text;
+        /** The cover of what Home Assistant's player plays, while that is what's shown (HomeMedia); else null. */
+        volatile Bitmap art;
         /** The title alone (the app's package when it gives none): the line's other parts can change every second. */
         volatile String title;
 
@@ -129,7 +142,8 @@ public class NowPlaying extends NotificationListenerService {
         void stop() {
             polling = false;
             handler.removeCallbacks(poll);
-            mediaText = mediaTitle = null;
+            mediaText = mediaTitle = mediaPicture = null;
+            mediaArt = null;
             if (!on) {
                 update();
                 return;
@@ -166,11 +180,14 @@ public class NowPlaying extends NotificationListenerService {
                     break;
                 }
             }
+            Bitmap nowArt = null;
             if (now == null && mediaText != null) {   // the soundbar's music, when the TV itself plays nothing
                 now = mediaText;
                 nowTitle = mediaTitle;
+                nowArt = mediaArt;
             }
-            if (Objects.equals(now, text)) return;
+            if (Objects.equals(now, text) && nowArt == art) return;
+            art = nowArt;
             title = nowTitle;
             text = now;
             changed.run();

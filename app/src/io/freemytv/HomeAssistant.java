@@ -344,6 +344,12 @@ final class HomeAssistant {
         }
     }
 
+    /** A picture Home Assistant serves (an entity_picture path), at most `max` bytes. Off the UI thread. */
+    static byte[] picture(Context c, String path, int max) throws IOException {
+        if (!path.startsWith("/api/")) throw new IOException("not a Home Assistant picture");
+        return fetch(token(c), "GET", path, null, max);
+    }
+
     // MARK: - Names, kept so the tiles have them before the server answers
 
     private static SharedPreferences prefs(Context c) {
@@ -417,6 +423,11 @@ final class HomeAssistant {
     }
 
     private static String request(String token, String method, String path, String body) throws IOException {
+        return new String(fetch(token, method, path, body, 1 << 20), StandardCharsets.UTF_8);
+    }
+
+    /** The answer's bytes, at most `max` (an IOException past it). The path never goes in an error: it may hold a token. */
+    private static byte[] fetch(String token, String method, String path, String body, int max) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(SERVER + path).openConnection();
         // A redirect would carry the token to wherever it points, and past lan_server's check: none is followed.
         c.setInstanceFollowRedirects(false);
@@ -442,8 +453,11 @@ final class HomeAssistant {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 byte[] buffer = new byte[8192];
                 int n;
-                while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
-                return out.toString(StandardCharsets.UTF_8.name());
+                while ((n = in.read(buffer)) > 0) {
+                    out.write(buffer, 0, n);
+                    if (out.size() > max) throw new IOException("answer over " + max + " bytes");
+                }
+                return out.toByteArray();
             }
         } finally {
             c.disconnect();

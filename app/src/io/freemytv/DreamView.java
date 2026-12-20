@@ -114,6 +114,11 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
     // The bars before what's playing move on every frame (drawn over the recorded text, which stays still).
     private final Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF barRect = new RectF();
+    // The cover beside what's playing (NowPlaying.Watch.art: Home Assistant's player), rounded by a shader.
+    private Bitmap artShown;
+    private final Paint artPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final RectF artRect = new RectF();
+    private final Matrix artMatrix = new Matrix();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Recording content = Recording.create("clock");     // without photos: the clock over the aurora
@@ -161,10 +166,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         super(c);
         data = HomeData.get(c);
         recs = Recs.get(c);
-        playing = new NowPlaying.Watch(c, () -> {
-            fitPlaying();
-            onData();
-        });
+        playing = new NowPlaying.Watch(c, this::onPlaying);
         Shaders.dream(scene.palette);
         scene.setMotion(0.4f, 0.32f);
         scene.applyPalette();
@@ -502,6 +504,17 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         drawCaptions(canvas, up);
     }
 
+    /** What's playing changed, or its cover came. */
+    private void onPlaying() {
+        Bitmap art = playing.art;
+        if (art != artShown) {
+            artShown = art;
+            artPaint.setShader(art == null ? null : new BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        }
+        fitPlaying();
+        onData();
+    }
+
     /** What an app is playing, cut to fit the corner and the bottom line: once per title, not while recording. */
     private void fitPlaying() {
         String now = playing.text;
@@ -518,6 +531,18 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         cornerCap = Ui.cap(cornerQuote);
         bottomCap = Ui.cap(quotePaint);
         cornerBase = (CLOCK_TOP + Ui.cap(cornerClock) / k + QUOTES_GAP) * k;
+    }
+
+    /** The cover, a rounded square of side `size` ending at `right`, centred on `cy`; nothing without one. */
+    private void drawArt(Canvas c, float right, float cy, float size) {
+        Bitmap art = artShown;
+        if (art == null) return;
+        artRect.set(right - size, cy - size / 2, right, cy + size / 2);
+        float scale = size / Math.min(art.getWidth(), art.getHeight());
+        artMatrix.setScale(scale, scale);
+        artMatrix.postTranslate(artRect.left, artRect.top);
+        artPaint.getShader().setLocalMatrix(artMatrix);
+        c.drawRoundRect(artRect, size * 0.12f, size * 0.12f, artPaint);
     }
 
     private void drawBars(Canvas c, float x, float base, float cap, int color, float alpha) {
@@ -611,7 +636,11 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
             float cap = Ui.cap(cornerQuote), gap = 7 * k, spacing = 26 * k;
             int[] coins = HomeData.active();
             int n = playingCorner != null ? 0 : HomeData.coinCount();   // what an app is playing takes their place
-            if (playingCorner != null) c.drawText(playingCorner, right - playingCornerWidth, base, cornerQuote);
+            if (playingCorner != null) {
+                c.drawText(playingCorner, right - playingCornerWidth, base, cornerQuote);
+                float bars = right - playingCornerWidth - cornerCap * 0.6f - NowPlaying.barsWidth(cornerCap);
+                drawArt(c, bars - cornerCap * 0.8f, base - cornerCap / 2, cornerCap * 2.8f);
+            }
             String[] values = new String[n];
             float[] glyphs = new float[n];
             float total = spacing * (n - 1);
@@ -904,6 +933,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         if (playingBottom != null) {
             float bars = NowPlaying.barsWidth(bottomCap) + bottomCap * 0.6f;
             c.drawText(playingBottom, cx - (bars + playingBottomWidth) / 2 + bars, h - 92 * k, quotePaint);
+            drawArt(c, cx - (bars + playingBottomWidth) / 2 - bottomCap * 0.8f, h - 92 * k - bottomCap / 2, bottomCap * 2.8f);
         }
         for (int i = 0; i < values.length; i++) {
             values[i] = HomeData.price(data.prices[coins[i]]);

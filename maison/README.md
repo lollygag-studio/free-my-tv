@@ -9,6 +9,8 @@ La branche `maison` part d'une version publiée (v2.0.0) et reste la plus petite
 |---|---|
 | `maison/` | Compilation sur Raspberry Pi (ARM64), dans un conteneur |
 | `HomeAssistant.java`, `send_key.py`, `config.example.properties` | Nom court facultatif par bouton : `script.cinema=Cinéma` (à proposer au projet d'origine) |
+| `HomeMedia.java`, `NowPlaying.java`, `DreamView.java` | Le lecteur Music Assistant (`home_assistant_media`) dans « En cours de lecture », avec sa pochette sur l'économiseur |
+| `HomeAssistant.java` | Un `media_player` dans les boutons : OK = lecture/pause |
 
 ## Compiler
 
@@ -22,7 +24,7 @@ Le premier lancement télécharge les outils ; la compilation elle-même se fait
 Trois fichiers restent sur la machine, ignorés par git :
 
 - `config.properties` : ville, adresse de Home Assistant, boutons. **Ni jeton ni clé** : n'importe quelle appli de la box peut lire l'APK.
-- `freemytv.keystore` : clé de signature. **À sauvegarder** : sans elle, plus de mise à jour possible sans désinstaller.
+- `freemytv.keystore` : clé de signature. **À garder en lieu sûr**, hors du dépôt : sans elle, plus de mise à jour possible sans désinstaller.
 - `FreeMyTV.apk`.
 
 ## Installer sur la box
@@ -55,7 +57,6 @@ maison/compiler.sh tools/check.sh android
 
 ## Suite prévue
 
-1. Carte Music Assistant (pochette, titre, pause).
-2. Carte pilotée par le Pi : l'appli lit un JSON et l'affiche. Des données seulement, jamais de code ni de commande,
+1. Carte pilotée par le Pi : l'appli lit un JSON et l'affiche. Des données seulement, jamais de code ni de commande,
    car l'appli peut piloter la box par ADB.
-3. Écran web limité à une seule adresse, pour remplacer TV Bro dans le visualiseur.
+2. Écran web limité à une seule adresse, pour remplacer TV Bro dans le visualiseur.

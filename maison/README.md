@@ -11,6 +11,7 @@ La branche `maison` part d'une version publiée (v2.0.0) et reste la plus petite
 | `HomeAssistant.java`, `send_key.py`, `config.example.properties` | Nom court facultatif par bouton : `script.cinema=Cinéma` (à proposer au projet d'origine) |
 | `HomeMedia.java`, `NowPlaying.java`, `DreamView.java` | Le lecteur Music Assistant (`home_assistant_media`) dans « En cours de lecture », avec sa pochette sur l'économiseur |
 | `HomeAssistant.java` | Un `media_player` dans les boutons : OK = lecture/pause |
+| `Look.java`, `app/assets/fonts/` | Le look Lollygag 98 (`look=lollygag98`), repris du thème Home Assistant de la maison : fond prune tramé, cartes à ombre dure, sélection corail, polices Pixelify Sans et Chakra Petch (licence OFL, fichiers à côté). Sans `look=`, rien ne change |
 
 ## Compiler
 

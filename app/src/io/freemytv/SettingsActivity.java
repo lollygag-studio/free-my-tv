@@ -247,7 +247,7 @@ public class SettingsActivity extends Activity {
         private float k = 1;
         // Burn-in: where the text and rows are drawn this minute (BurnIn); the background stays.
         private int burnX, burnY;
-        private Paint title, subtitle, version, rowLabel, rowValue, rowSub, header, cellLabel, cellValue, warn, spinner, white, shadow;
+        private Paint title, subtitle, version, rowLabel, rowValue, rowSub, header, cellLabel, cellValue, warn, spinner, white, retro, shadow;
         private TextPaint notice, rowValueFit;
 
         private final Runnable poll = new Runnable() {
@@ -483,7 +483,7 @@ public class SettingsActivity extends Activity {
             h = height;
             k = w / 1920f;
             scene.setSize(w, h);
-            Symbols.warm(getContext(), "sparkles", 150 * k);
+            if (!Look.RETRO) Symbols.warm(getContext(), "sparkles", 150 * k);
             Symbols.warm(getContext(), "chevron_right", 22 * k);
             Symbols.warm(getContext(), "check", 26 * k);
             title = Ui.text(Ui.displaySemibold, 50 * k, 0xFFFFFFFF);
@@ -509,6 +509,7 @@ public class SettingsActivity extends Activity {
             spinner.setStrokeCap(Paint.Cap.ROUND);
             spinner.setStrokeWidth(3.5f * k);
             white = new Paint(Paint.ANTI_ALIAS_FLAG);
+            retro = new Paint(Paint.ANTI_ALIAS_FLAG);   // Look: the pixel TV and the coral selection
             white.setColor(0xFFF5F5F7);
             shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
             shadow.setMaskFilter(new BlurMaskFilter(22 * k, BlurMaskFilter.Blur.NORMAL));
@@ -614,8 +615,13 @@ public class SettingsActivity extends Activity {
 
             // On the left: big symbol, title, description.
             float cx = 500 * k;
-            Symbols.draw(getContext(), c, "sparkles", cx, 400 * k, 150 * k, 0xEBFFFFFF);
-            c.drawText("Free My TV", cx, 612 * k, title);
+            if (Look.RETRO) {
+                Look.tv(c, cx, 400 * k, 176 * k, retro);
+                c.drawText("Lollygag TV", cx, 612 * k, title);
+            } else {
+                Symbols.draw(getContext(), c, "sparkles", cx, 400 * k, 150 * k, 0xEBFFFFFF);
+                c.drawText("Free My TV", cx, 612 * k, title);
+            }
             c.drawText(Ui.tr("Your TV's home screen and screensaver"), cx, 660 * k, subtitle);
             c.drawText(versionName(getContext()), cx, 704 * k, version);
 
@@ -718,7 +724,17 @@ public class SettingsActivity extends Activity {
         /** List row: no background; focused, white with a shadow (the Apple TV focus). Returns how focused it is. */
         private float drawRowBackground(Canvas c, int i) {
             float f = Ui.clamp(pop[i].value);
-            if (f > 0.01f) {
+            if (f > 0.01f && Look.RETRO) {   // a coral card on its hard shadow, dark text on it as in the HA theme
+                float r = 6 * k, off = 4 * k;
+                tmp.set(rowRect);
+                tmp.offset(off, off);
+                retro.setColor(Look.SHADOW);
+                retro.setAlpha(Math.round(255 * f));
+                c.drawRoundRect(tmp, r, r, retro);
+                retro.setColor(Look.CORAL);
+                retro.setAlpha(Math.round(255 * f));
+                c.drawRoundRect(rowRect, r, r, retro);
+            } else if (f > 0.01f) {
                 float s = 1 + 0.02f * f;
                 float cx = rowRect.centerX(), cy = rowRect.centerY();
                 tmp.set(cx - rowRect.width() * s / 2, cy - rowRect.height() * s / 2, cx + rowRect.width() * s / 2, cy + rowRect.height() * s / 2);

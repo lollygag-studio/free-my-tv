@@ -64,6 +64,39 @@ final class Look {
         c.drawRoundRect(r.left - gap, r.top - gap, r.right + gap, r.bottom + gap, radius + gap, radius + gap, ring);
     }
 
+    /**
+     * The settings' picture: a little CRT with its antennas, drawn square by square ('#' body, 'o' screen, '+' knob),
+     * centred on (cx, cy), `size` wide.
+     */
+    private static final String[] TV = {
+        "...#.......#....",
+        "....#.....#.....",
+        ".....#...#......",
+        "......#.#.......",
+        "################",
+        "#..............#",
+        "#.oooooooooo...#",
+        "#.oooooooooo.+.#",
+        "#.oooooooooo...#",
+        "#.oooooooooo.+.#",
+        "#.oooooooooo...#",
+        "#..............#",
+        "################",
+        "..##........##..",
+    };
+
+    static void tv(Canvas c, float cx, float cy, float size, Paint p) {
+        float cell = size / TV[0].length(), left = cx - size / 2, top = cy - cell * TV.length / 2;
+        for (int y = 0; y < TV.length; y++) {
+            for (int x = 0; x < TV[y].length(); x++) {
+                char ch = TV[y].charAt(x);
+                if (ch == '.') continue;
+                p.setColor(ch == 'o' ? CORAL : ch == '+' ? TEAL : INK);
+                c.drawRect(left + x * cell, top + y * cell, left + (x + 1) * cell, top + (y + 1) * cell, p);
+            }
+        }
+    }
+
     /** A card: its hard shadow down and to the right, the face, a 2 px edge. `unit` is one pixel at 1080p. */
     static void card(Canvas c, RectF r, float unit, float alpha, Paint fill, Paint edge) {
         float radius = Math.min(6 * unit, Math.min(r.width(), r.height()) / 2), off = 4 * unit;

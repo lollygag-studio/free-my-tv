@@ -84,6 +84,30 @@ final class Ui {
         regular = font(a, 14, 400);
         medium = font(a, 14, 500);
         semibold = font(a, 14, 600);
+        if (Look.RETRO) {   // pixel titles and clock, Chakra Petch for the rest (Look)
+            thin = light = displayMedium = pixel(a, 400);
+            displaySemibold = pixel(a, 600);
+            regular = asset(a, "fonts/ChakraPetch-Regular.ttf", regular);
+            medium = asset(a, "fonts/ChakraPetch-Medium.ttf", medium);
+            semibold = asset(a, "fonts/ChakraPetch-SemiBold.ttf", semibold);
+        }
+    }
+
+    private static Typeface pixel(AssetManager a, int weight) {
+        try {
+            Typeface t = new Typeface.Builder(a, "fonts/PixelifySans.ttf").setFontVariationSettings("'wght' " + weight).build();
+            if (t != null) return t;
+        } catch (RuntimeException ignored) {
+        }
+        return displayMedium;
+    }
+
+    private static Typeface asset(AssetManager a, String path, Typeface otherwise) {
+        try {
+            return Typeface.createFromAsset(a, path);
+        } catch (RuntimeException e) {
+            return otherwise;
+        }
     }
 
     /** Inter at an optical size (14 = text, 32 = display) and weight; the system font if the file is missing. */

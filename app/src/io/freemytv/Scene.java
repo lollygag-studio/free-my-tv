@@ -61,7 +61,9 @@ final class Scene {
 
     Scene(boolean withGlass) {
         this.withGlass = withGlass;
-        try {
+        if (Look.RETRO) {   // no aurora, no glass: the dot screen and flat cards (Look)
+            aurora = glass = liquid = null;
+        } else try {
             aurora = new RuntimeShader(Shaders.AURORA);
             glass = new RuntimeShader(Shaders.GLASS);
             liquid = new RuntimeShader(Shaders.LIQUID);
@@ -115,7 +117,8 @@ final class Scene {
     /** Call after changing `palette`. Bright palettes are dimmed a little so white text stays readable. */
     void applyPalette() {
         push();
-        if (aurora == null) fallback.setShader(Ui.gradient(h, palette.color(1), palette.color(0)));
+        if (Look.RETRO) fallback.setShader(Look.dots(h));
+        else if (aurora == null) fallback.setShader(Ui.gradient(h, palette.color(1), palette.color(0)));
     }
 
     private void push() {
@@ -339,6 +342,10 @@ final class Scene {
     /** Same, with an opacity (0 to 1) for the whole glass. */
     void glass(Canvas c, RectF r, float radius, int tint, float tintAlpha, int glow, float glowAlpha, float lift, float body, float alpha) {
         if (alpha <= 0.004f) return;
+        if (Look.RETRO) {
+            if (body > 0) Look.card(c, r, h / 1080f, alpha, flatFill, flatRim);
+            return;
+        }
         if (glass == null) {
             if (imageFrost && softShaderFrost != null) {
                 bitmapGlass(c, r, radius, softShaderFrost, Backdrop.FW / (float) SOFT_FROST, Backdrop.FH / (float) SOFT_FROST, null, 0,

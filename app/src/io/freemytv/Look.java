@@ -19,9 +19,18 @@ final class Look {
     static final boolean RETRO = "lollygag98".equals(Config.LOOK);
 
     static final int GROUND = 0xFF1C1A24, DOT = 0xFF37324A, CARD = 0xFF26232F, EDGE = 0xFF3D3749, SHADOW = 0xFF110F16;
-    static final int INK = 0xFFECE3D0, CORAL = 0xFFE0787A, TEAL = 0xFF6FC2B4, AMBER = 0xFFE9B65F;
+    static final int INK = 0xFFECE3D0, MUTED = 0xFFA89FB3, CORAL = 0xFFE0787A, TEAL = 0xFF6FC2B4, AMBER = 0xFFE9B65F;
     /** Corners at 1080p: the theme's 6 px, a little more on the big shelf tiles. */
     static final float RADIUS = 8;
+
+    /** Upstream's night text in the theme's colours: white becomes cream, the greys its lavender grey; alpha kept. */
+    static int ink(int color) {
+        int r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, b = color & 0xFF, alpha = color & 0xFF000000;
+        if (Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b)) > 10) return color;   // a real colour: left alone
+        if (r >= 0xE0) return alpha | (INK & 0xFFFFFF);
+        if (r >= 0x70) return alpha | (MUTED & 0xFFFFFF);
+        return color;
+    }
 
     /** The ground: one 16 × 16 tile (at 1080p) with a dot in its corner, repeated. */
     static Shader dots(int screenHeight) {

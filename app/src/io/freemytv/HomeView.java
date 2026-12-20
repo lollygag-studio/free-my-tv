@@ -1530,11 +1530,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** How dark it is: 0 = day, 1 = night (in between during the transition). */
     private float dark() {
-        return night;
+        return Look.RETRO ? 1 : night;   // the house look has no day colours: its ground stays dark
     }
 
     /** The day color or the night color, depending on the night value (blended during the transition). */
     private int tone(int onLight, int onDark) {
+        if (Look.RETRO) return Look.ink(onDark);
         return blend(onLight, onDark, dark());
     }
 
